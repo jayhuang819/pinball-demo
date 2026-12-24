@@ -775,6 +775,10 @@
   // ---- Main 3D Scene Controller ----
   function create(container, callbacks) {
     const cb = callbacks || {};
+    const isMobile =
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+      ((navigator.maxTouchPoints || 0) > 1 && Math.min(window.innerWidth, window.innerHeight) <= 900);
+    let perfMode = isMobile ? 'smooth' : 'high'; // Auto smooth 60 FPS on phones, crisp high on desktop!
 
     const BG_BASE_HEX = 0x101829;
     const scene = new THREE.Scene();
@@ -783,33 +787,39 @@
 
     const w = container.clientWidth || 720;
     const h = container.clientHeight || 680;
-    const camera = new THREE.PerspectiveCamera(37, w / h, 0.1, 60);
+    const initAspect = w / h;
+    const initFov = initAspect < 0.85 ? Math.min(50, Math.round(37 / Math.max(0.74, initAspect))) : 37;
+    const camera = new THREE.PerspectiveCamera(initFov, initAspect, 0.1, 60);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isMobile || (window.devicePixelRatio || 1) <= 2,
+      powerPreference: 'high-performance',
+    });
     renderer.setSize(w, h);
-    // Crisp native hardware MSAA at up to 2x DPR (sharp edges, balanced contrast, 60 FPS)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Mobile smooth mode caps DPR at 1.25 (cuts fragment cost ~60% on 3x phones!); Desktop uses crisp up to 2x!
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, perfMode === 'smooth' ? 1.25 : 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.95; // Sweet-spot midpoint: rich natural timber & steel depth, zero plastic washout!
     renderer.outputEncoding = THREE.sRGBEncoding;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = isMobile ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const envMap = buildStudioEnvMap(renderer);
     scene.environment = envMap;
 
     // ---- Balanced Natural Arcade Studio Lighting (Preserves Deep Shadow Contrast & Wood Tactility!) ----
-    const hemi = new THREE.HemisphereLight(0xfff8ee, 0x131d30, 0.43);
+    const hemi = new THREE.HemisphereLight(0xfff8ee, 0x131d30, isMobile ? 0.50 : 0.43);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xfff5e2, 1.12);
     keyLight.position.set(-4.6, 10.8, 6.4);
     keyLight.castShadow = true;
-    // Tight 1024x1024 frustum -> 4x faster shadow rasterization with crisp soft shadows!
-    keyLight.shadow.mapSize.set(1024, 1024);
+    // Mobile uses 512x512 shadows (4x faster GPU shadow pass!), desktop uses 1024x1024
+    const shadowRes = isMobile ? 512 : 1024;
+    keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     keyLight.shadow.camera.near = 3;
     keyLight.shadow.camera.far = 24;
     keyLight.shadow.camera.left = -4.8;
@@ -819,10 +829,10 @@
     keyLight.shadow.bias = -0.0006;
     scene.add(keyLight);
 
-    // Subtle warm front fill so front panel & capsule stay legible without flattening 3D shadows into plastic!
-    const frontFillLight = new THREE.DirectionalLight(0xfff2dc, 0.18);
+    // Subtle warm front fill on desktop (folded into hemisphere light on mobile to save per-pixel light ops!)
+    const frontFillLight = new THREE.DirectionalLight(0xfff2dc, isMobile ? 0 : 0.18);
     frontFillLight.position.set(3.6, 4.8, 7.8);
-    scene.add(frontFillLight);
+    if (!isMobile) scene.add(frontFillLight);
 
     const rimLight = new THREE.DirectionalLight(0x88c0f8, 0.54);
     rimLight.position.set(6.5, 6.2, -3.5);
@@ -1061,7 +1071,7 @@
       if (p.redCap) {
         const pin = new THREE.Mesh(redPinGeo, redPinMat);
         pin.position.y = 0.125;
-        pin.castShadow = true;
+        pin.castShadow = !isMobile;
         g.add(pin);
         const cap = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 8), redPinMat);
         cap.position.y = 0.25;
@@ -1069,11 +1079,11 @@
       } else {
         const shaft = new THREE.Mesh(steelShaftGeo, steelNailMat);
         shaft.position.y = 0.11;
-        shaft.castShadow = true;
+        shaft.castShadow = !isMobile;
         g.add(shaft);
         const head = new THREE.Mesh(steelHeadGeo, chromeMat);
         head.position.y = 0.225;
-        head.castShadow = true;
+        head.castShadow = !isMobile;
         g.add(head);
       }
 
@@ -1199,18 +1209,29 @@
     const glassW = (B.WIDTH - 6) * SCALE;
     const glassL = (B.HEIGHT - 22) * SCALE;
 
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.08,
-      roughness: 0.02,
-      metalness: 0.05,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      reflectivity: 1.0,
-      envMapIntensity: 2.2,
-      depthWrite: false,
-    });
+    // Mobile uses lightweight single-pass MeshStandardMaterial glass (avoids double-pass clearcoat GPU stall!)
+    const glassMat = isMobile
+      ? new THREE.MeshStandardMaterial({
+          color: 0xe0f2fe,
+          transparent: true,
+          opacity: 0.09,
+          roughness: 0.08,
+          metalness: 0.15,
+          envMapIntensity: 1.4,
+          depthWrite: false,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.08,
+          roughness: 0.02,
+          metalness: 0.05,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          reflectivity: 1.0,
+          envMapIntensity: 2.2,
+          depthWrite: false,
+        });
     const glassSheet = new THREE.Mesh(new THREE.BoxGeometry(glassW, 0.028, glassL), glassMat);
     glassSheet.position.set(0, 0.305, -0.05);
     glassGroup.add(glassSheet);
@@ -1314,12 +1335,12 @@
     // Polished green-tinted front edge of real glass pane resting above the front deck
     const glassEdgeMesh = new THREE.Mesh(
       new THREE.BoxGeometry(glassW, 0.032, 0.03),
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: 0x86efac,
         transparent: true,
         opacity: 0.58,
-        roughness: 0.08,
-        clearcoat: 1.0,
+        roughness: 0.12,
+        metalness: 0.1,
       })
     );
     glassEdgeMesh.position.set(0, 0.305, glassL / 2 - 0.05);
@@ -1710,11 +1731,13 @@
     radarPulseRing.position.y = 0.025;
     btnGroup.add(radarPulseRing);
 
-    // Live Animated 512x512 Emerald Dragon Radar Screen Canvas!
+    // Live Animated Emerald Dragon Radar Screen Canvas (256x256 on mobile -> 4x faster GPU upload!)
     const radarCanvas = document.createElement('canvas');
-    radarCanvas.width = 512;
-    radarCanvas.height = 512;
+    const radarSize = isMobile ? 256 : 512;
+    radarCanvas.width = radarSize;
+    radarCanvas.height = radarSize;
     const radarCtx = radarCanvas.getContext('2d');
+    if (isMobile) radarCtx.scale(0.5, 0.5);
     const radarTex = new THREE.CanvasTexture(radarCanvas);
     radarTex.anisotropy = maxAniso;
     radarTex.encoding = THREE.sRGBEncoding;
@@ -1847,14 +1870,14 @@
 
     // Convex clear glass crystal dome over the Dragon Radar screen
     const radarCrystal = new THREE.Mesh(
-      new THREE.SphereGeometry(0.265, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.22),
-      new THREE.MeshPhysicalMaterial({
+      new THREE.SphereGeometry(0.265, isMobile ? 16 : 24, isMobile ? 8 : 12, 0, Math.PI * 2, 0, Math.PI * 0.22),
+      new THREE.MeshStandardMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.16,
-        roughness: 0.03,
-        clearcoat: 1.0,
-        envMapIntensity: 2.0,
+        opacity: 0.18,
+        roughness: 0.06,
+        metalness: 0.15,
+        envMapIntensity: 1.6,
         depthWrite: false,
       })
     );
@@ -2119,8 +2142,8 @@
     }
     boardGroup.add(ballKiGroup);
 
-    // Zero-GC Pooled GPU Ki Spark System (THREE.Points = 1 Draw Call total instead of N Mesh allocations!)
-    const KI_POOL_SIZE = 72;
+    // Zero-GC Pooled GPU Ki Spark System (THREE.Points = 1 Draw Call total!)
+    const KI_POOL_SIZE = isMobile ? 28 : 72;
     const kiPosArr = new Float32Array(KI_POOL_SIZE * 3);
     const kiColArr = new Float32Array(KI_POOL_SIZE * 3);
     const kiPool = [];
@@ -2148,7 +2171,8 @@
 
     function spawnKiBurst(px, py, kiPct, count) {
       const isGold = kiPct >= 50;
-      const n = count || 8;
+      const rawN = count || 8;
+      const n = perfMode === 'smooth' ? Math.max(2, Math.round(rawN * 0.5)) : rawN;
       for (let i = 0; i < n; i++) {
         const kp = kiPool[kiPoolCursor];
         kiPoolCursor = (kiPoolCursor + 1) % KI_POOL_SIZE;
@@ -2217,9 +2241,10 @@
     ssjGroundRing.position.set(0, -0.82, 0.4);
     ssjGroup.add(ssjGroundRing);
 
-    // 6 Crackling 3D Super Saiyan Golden-Cyan Lightning Bolts
+    // 6 (3 on mobile) Crackling 3D Super Saiyan Golden-Cyan Lightning Bolts
     const ssjBolts = [];
-    for (let b = 0; b < 6; b++) {
+    const boltCount = isMobile ? 3 : 6;
+    for (let b = 0; b < boltCount; b++) {
       const geo = new THREE.BufferGeometry();
       const pts = new Float32Array(8 * 3);
       geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
@@ -2234,8 +2259,8 @@
       ssjBolts.push({ line, geo, pts, timer: 0 });
     }
 
-    // 72 Rising Golden Super Saiyan Energy Embers rendered in ONE SINGLE GPU Draw Call (THREE.Points)!
-    const EMBER_COUNT = 72;
+    // Rising Golden Super Saiyan Energy Embers rendered in ONE SINGLE GPU Draw Call (THREE.Points)!
+    const EMBER_COUNT = isMobile ? 30 : 72;
     const emberPosArr = new Float32Array(EMBER_COUNT * 3);
     const ssjEmbers = [];
     for (let e = 0; e < EMBER_COUNT; e++) {
@@ -2521,11 +2546,12 @@
     activeBallShadow.visible = false;
     boardGroup.add(activeBallShadow);
 
-    // Always-on sleek luminous comet trail (8 soft fading orbs) so fast-moving steel ball is NEVER lost against bright art!
+    // Always-on sleek luminous comet trail so fast-moving steel ball is NEVER lost against bright art!
     const fastTrailMeshes = [];
     const fastTrailHistory = [];
-    const fastTrailGeo = new THREE.SphereGeometry(B.BALL_R * SCALE * 0.72, 10, 8);
-    for (let i = 0; i < 10; i++) {
+    const fastTrailGeo = new THREE.SphereGeometry(B.BALL_R * SCALE * 0.72, 8, 6);
+    const fastTrailCount = isMobile ? 5 : 10;
+    for (let i = 0; i < fastTrailCount; i++) {
       const tMat = new THREE.MeshBasicMaterial({
         color: 0x7dd3fc,
         transparent: true,
@@ -2551,8 +2577,8 @@
     }
 
     // ---- 14. GPU-Instanced Exact-Count Steel Ball Payout Waterfall + Real 3D Capsule Overflow-to-Ground Physics ----
-    const MAX_TRAY_BALLS = 260; // Renders up to 260 mirror-chrome balls in ONE draw call (silky 60 FPS!)
-    const trayBallGeo = new THREE.SphereGeometry(B.BALL_R * SCALE, 18, 14);
+    const MAX_TRAY_BALLS = isMobile ? 100 : 260; // Renders all balls in ONE GPU draw call (silky 60 FPS!)
+    const trayBallGeo = new THREE.SphereGeometry(B.BALL_R * SCALE, isMobile ? 12 : 18, isMobile ? 10 : 14);
     const trayInstMesh = new THREE.InstancedMesh(trayBallGeo, marbleMats[0], MAX_TRAY_BALLS);
     trayInstMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     trayInstMesh.castShadow = false;
@@ -2922,10 +2948,13 @@
     }
 
     // ---- Camera Views, Full 360° Free Orbit & Screen-Space Pan (Free Anchor Anywhere!) ----
+    const isPortraitInit = initAspect < 0.85;
     const CAMERA_PRESETS = {
-      arcade: { yaw: -0.30, pitch: 0.62, dist: 13.6, targetX: 0, targetY: 0.88, targetZ: 0.55 },
-      top: { yaw: 0.0, pitch: 1.32, dist: 10.8, targetX: 0, targetY: 0.45, targetZ: 0.25 },
-      closeup: { yaw: 0.22, pitch: 0.48, dist: 7.4, targetX: 0, targetY: 0.12, targetZ: 2.65 },
+      arcade: isPortraitInit
+        ? { yaw: -0.06, pitch: 0.60, dist: 15.8, targetX: 0.12, targetY: 0.95, targetZ: 0.65 }
+        : { yaw: -0.30, pitch: 0.62, dist: 13.6, targetX: 0, targetY: 0.88, targetZ: 0.55 },
+      top: { yaw: 0.0, pitch: 1.32, dist: isPortraitInit ? 13.2 : 10.8, targetX: 0, targetY: 0.45, targetZ: 0.25 },
+      closeup: { yaw: 0.14, pitch: 0.48, dist: isPortraitInit ? 9.4 : 7.4, targetX: 0.15, targetY: 0.12, targetZ: 2.65 },
     };
     const camState = { ...CAMERA_PRESETS.arcade };
     const camGoal = { ...CAMERA_PRESETS.arcade };
@@ -3232,15 +3261,24 @@
       { passive: false }
     );
 
-    // Resize handling
+    // Resize handling (widens FOV gently on narrow portrait phones so the full cabinet fits cleanly!)
     function handleResize() {
       const nw = container.clientWidth || 720;
       const nh = container.clientHeight || 680;
-      camera.aspect = nw / nh;
+      const aspect = nw / nh;
+      camera.aspect = aspect;
+      camera.fov = aspect < 0.85 ? Math.min(50, Math.round(37 / Math.max(0.74, aspect))) : 37;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
     }
     window.addEventListener('resize', handleResize);
+
+    function setPerfMode(mode) {
+      perfMode = mode === 'smooth' ? 'smooth' : 'high';
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, perfMode === 'smooth' ? 1.25 : 2));
+      handleResize();
+      return perfMode;
+    }
 
     // ---- Pre-Warm All VFX Shaders at Startup (Eliminates First-Win Shader Compile Freeze!) ----
     (function prewarmShaders() {
@@ -3332,8 +3370,9 @@
         radarPulseRingMat.opacity = 0;
       }
 
-      // Refresh animated radar sonar sweep & golden ping wave (~24Hz)
-      if (!syncAndRender._lastRadarMs || now - syncAndRender._lastRadarMs > 40) {
+      // Refresh animated radar sonar sweep & golden ping wave (throttled on smooth/mobile to eliminate GPU upload stutters!)
+      const radarIntervalMs = perfMode === 'smooth' ? 130 : 40;
+      if (!syncAndRender._lastRadarMs || now - syncAndRender._lastRadarMs > radarIntervalMs) {
         syncAndRender._lastRadarMs = now;
         drawRadarScreen(now, btnPressT);
       }
@@ -3545,8 +3584,9 @@
         tb.z += tb.vz * dt;
       }
 
-      // 2-pass 3D rigid-sphere collision & boundary solver for realistic piling & capsule rim overflow!
-      for (let iter = 0; iter < 2; iter++) {
+      // 3D rigid-sphere collision & boundary solver (1 pass in smooth/mobile mode, 2 passes in high mode)
+      const solverPasses = perfMode === 'smooth' ? 1 : 2;
+      for (let iter = 0; iter < solverPasses; iter++) {
         // A) Ball-to-ball 3D stacking collisions
         for (let i = 0; i < nBalls; i++) {
           const tb = trayBalls[i];
@@ -4010,6 +4050,12 @@
 
           for (let i = 0; i < ssjCurtains.length; i++) {
             const c = ssjCurtains[i];
+            // In smooth/mobile mode, keep the dramatic main rear flame curtain & skip the 2 side overdraw planes!
+            if (perfMode === 'smooth' && i > 0) {
+              c.mesh.visible = false;
+              continue;
+            }
+            c.mesh.visible = true;
             c.tex.offset.x = (now * 0.0008 * (i % 2 === 0 ? 1 : -1)) % 1;
             c.mat.opacity = Math.min(0.84, 0.70 * powerFlicker);
             const sy = 0.86 + 0.30 * powerFlicker + Math.sin(now * 0.028 + i) * 0.11;
@@ -4111,6 +4157,9 @@
       bangGlass,
       repairGlass,
       getGlassBangCount: () => glassBangCount,
+      setPerfMode,
+      getPerfMode: () => perfMode,
+      isMobileDevice: () => isMobile,
       resize: handleResize,
       isDraggingPlunger: () => isDraggingPlunger,
     };

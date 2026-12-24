@@ -2,8 +2,16 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>3D 七龍珠鋼珠台 (DRAGON BALL Z) — 龜派氣功發射・集氣爆氣・超級賽亞人覺醒 Demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0f172a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="七龍珠彈珠台" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+<link rel="apple-touch-icon" href="./icons/icon-192.png" />
+<title>3D 七龍珠鋼珠台 (DRAGON BALL Z) — PWA 龜派氣功・超級賽亞人爆氣</title>
 <style>
   :root {
     --bg: #080d18;
@@ -27,11 +35,12 @@
     color: var(--text);
   }
 
-  /* ===== FULL-SCREEN FLEX LAYOUT (Zero wasted monitor space!) ===== */
+  /* ===== FULL-SCREEN FLEX LAYOUT (Zero wasted monitor space + PWA safe-area!) ===== */
   .app-layout {
     display: flex;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
   }
 
@@ -39,6 +48,7 @@
   .stage-pane {
     flex: 1;
     height: 100vh;
+    height: 100dvh;
     position: relative;
     background: #0b1120;
     overflow: hidden;
@@ -285,11 +295,13 @@
   /* Probability Grid */
   .prob-grid {
     display: grid;
-    grid-template-columns: repeat(11, 1fr);
+    grid-template-columns: repeat(11, minmax(0, 1fr));
     gap: 2px;
     margin-top: 6px;
   }
   .prob-col {
+    min-width: 0;
+    overflow: hidden;
     background: #0b1220;
     border: 1px solid #334155;
     border-radius: 6px;
@@ -367,11 +379,64 @@
   table.math-table th { color: #94a3b8; background: rgba(11, 18, 32, 0.65); }
   table.math-table tr.active-row { background: rgba(250, 204, 21, 0.14); color: #fef08a; font-weight: 800; }
 
+  /* Mobile-only compact bottom quick-play bar (hidden on desktop) */
+  .mobile-quickbar {
+    display: none;
+  }
+
   @media (max-width: 900px) {
-    .app-layout { flex-direction: column; overflow-y: auto; height: auto; }
-    .stage-pane { height: 70vh; width: 100%; }
-    .sidebar { width: 100%; height: auto; overflow-y: visible; }
+    html, body { overflow-x: hidden; overflow-y: auto; height: auto; }
+    .app-layout {
+      flex-direction: column;
+      overflow-x: hidden;
+      width: 100%;
+      max-width: 100vw;
+      height: auto;
+      min-height: 100dvh;
+    }
+    .stage-pane { height: 72dvh; min-height: 430px; width: 100%; max-width: 100vw; }
+    .sidebar {
+      width: 100%;
+      max-width: 100vw;
+      height: auto;
+      overflow-y: visible;
+      overflow-x: hidden;
+      border-left: none;
+      padding: 10px 10px calc(24px + env(safe-area-inset-bottom, 0px));
+    }
+    .card { max-width: 100%; overflow-x: hidden; }
     .drawer-toggle { display: none; }
+    .banner-toast {
+      font-size: 14px;
+      padding: 8px 14px;
+      max-width: 92vw;
+      white-space: normal;
+      line-height: 1.35;
+      top: calc(10px + env(safe-area-inset-top, 0px));
+    }
+    .mobile-quickbar {
+      display: flex;
+      gap: 6px;
+      width: 100%;
+      max-width: 100vw;
+      padding: 8px 10px;
+      background: #0f172a;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 15;
+    }
+    .mobile-quickbar .btn {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 4px;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
   }
 </style>
 </head>
@@ -382,6 +447,13 @@
     <div id="viewport3d"></div>
     <button class="drawer-toggle" id="drawerToggleBtn" title="收合/展開右側面板">收合面板</button>
     <div id="bannerToast" class="banner-toast"></div>
+  </div>
+
+  <!-- Mobile portrait thumb bar: instant bet / raise / shoot without scrolling! -->
+  <div class="mobile-quickbar">
+    <button class="btn primary" id="mobInsertBtn">⚪ 投 1 珠</button>
+    <button class="btn warn" id="mobAddFiveBtn">➕ +5 珠</button>
+    <button class="btn danger" id="mobShootBtn">🚀 發射</button>
   </div>
 
   <!-- ===== RIGHT SIDEBAR: ALL CONTROLS, CAMERA, PROBABILITY & PHYSICS LAB ===== -->
@@ -397,6 +469,8 @@
         <button class="btn" data-cam="top">正上方瞄準</button>
         <button class="btn" data-cam="closeup">鋼珠與拉把特寫</button>
         <button class="btn active" id="glassToggleBtn">🪟 玻璃罩：開</button>
+        <button class="btn" id="perfModeBtn" title="切換流暢省電（手機推薦）或高畫質模式">⚡ 畫質：自動</button>
+        <button class="btn primary" id="pwaInstallBtn" style="display:none;">📲 安裝成 App</button>
       </div>
       <div class="btn-row" style="margin-bottom:6px;">
         <button class="btn danger" id="bangGlassBtn" title="也可以直接用滑鼠點擊 3D 機台的玻璃罩！">✊ 敲機台玻璃發洩</button>
@@ -872,19 +946,29 @@
     const insertOneBtn = document.getElementById('insertOneBtn');
     const insertFiveBtn = document.getElementById('insertFiveBtn');
     const insertTenBtn = document.getElementById('insertTenBtn');
+    const mobInsertBtn = document.getElementById('mobInsertBtn');
+    const mobAddFiveBtn = document.getElementById('mobAddFiveBtn');
+    const mobShootBtn = document.getElementById('mobShootBtn');
     const MAX_BET = 100; // 1 顆開局 + 最多加碼 99 顆 = 共 100 顆!
     if (state.bet > 0) {
       insertOneBtn.textContent = `➕ 加碼 +1 珠 (B)`;
       insertFiveBtn.textContent = `➕ 加碼 +5 珠`;
       insertTenBtn.textContent = `➕ 加碼 +10 珠`;
+      if (mobInsertBtn) mobInsertBtn.textContent = `➕ +1 (${state.bet}珠)`;
+      if (mobAddFiveBtn) mobAddFiveBtn.textContent = `➕ +5 珠`;
     } else {
       insertOneBtn.textContent = `⚪ 投入 1 顆開局 (B)`;
       insertFiveBtn.textContent = `⚪ 連投 5 顆押注`;
       insertTenBtn.textContent = `⚪ 連投 10 顆押注`;
+      if (mobInsertBtn) mobInsertBtn.textContent = `⚪ 投 1 珠開局`;
+      if (mobAddFiveBtn) mobAddFiveBtn.textContent = `⚪ 連投 5 珠`;
     }
     insertOneBtn.disabled = Boolean(state.ball) || state.bet >= MAX_BET;
     insertFiveBtn.disabled = Boolean(state.ball) || state.bet >= MAX_BET;
     insertTenBtn.disabled = Boolean(state.ball) || state.bet >= MAX_BET;
+    if (mobInsertBtn) mobInsertBtn.disabled = insertOneBtn.disabled;
+    if (mobAddFiveBtn) mobAddFiveBtn.disabled = insertFiveBtn.disabled;
+    if (mobShootBtn) mobShootBtn.disabled = Boolean(state.ball) || Boolean(state.rouletteTimer);
 
     // Lock multiplier chips visually once extra marbles (>1) have been added or ball is in play
     const multLockedForRound = Boolean(state.ball) || state.bet > 1;
@@ -1187,6 +1271,45 @@
   document.getElementById('insertTenBtn').addEventListener('click', () => insertMarbles(10));
   document.getElementById('refillBtn').addEventListener('click', () => triggerRefill(50));
   shootBtn.addEventListener('click', () => launchBall(state.power, false));
+  document.getElementById('mobInsertBtn').addEventListener('click', () => insertMarbles(1));
+  document.getElementById('mobAddFiveBtn').addEventListener('click', () => insertMarbles(5));
+  document.getElementById('mobShootBtn').addEventListener('click', () => launchBall(state.power, false));
+
+  // Mobile / Desktop Performance Quality Toggle
+  const perfModeBtn = document.getElementById('perfModeBtn');
+  function syncPerfBtn() {
+    const isSmooth = view3d.getPerfMode() === 'smooth';
+    perfModeBtn.textContent = isSmooth ? '⚡ 畫質：流暢省電' : '✨ 畫質：高畫質';
+    perfModeBtn.classList.toggle('active', isSmooth);
+  }
+  syncPerfBtn();
+  perfModeBtn.addEventListener('click', () => {
+    const next = view3d.getPerfMode() === 'smooth' ? 'high' : 'smooth';
+    view3d.setPerfMode(next);
+    syncPerfBtn();
+    showToast(next === 'smooth' ? '⚡ 已切換為流暢省電模式（手機 60 FPS 推薦）' : '✨ 已切換為高畫質模式', 'miss');
+  });
+
+  // PWA Service Worker Registration & Install Prompt
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+  let deferredInstallPrompt = null;
+  const pwaInstallBtn = document.getElementById('pwaInstallBtn');
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    pwaInstallBtn.style.display = 'inline-block';
+  });
+  pwaInstallBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    pwaInstallBtn.style.display = 'none';
+  });
 
   document.getElementById('autoTenBtn').addEventListener('click', () => {
     if (state.ball) return;
