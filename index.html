@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D 七龍珠鋼珠台 (DRAGON BALL Z) — 龜派氣功發射・集氣爆氣・超級賽亞人覺醒 Demo</title>
+<style>
+  :root {
+    --bg: #080d18;
+    --panel: #11192b;
+    --card: #162036;
+    --border: #263550;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --gold: #facc15;
+    --sky: #38bdf8;
+    --green: #4ade80;
+    --rose: #fb7185;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  /* ===== FULL-SCREEN FLEX LAYOUT (Zero wasted monitor space!) ===== */
+  .app-layout {
+    display: flex;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* Left/Main: Giant 100%-Height Unobstructed 3D Stage */
+  .stage-pane {
+    flex: 1;
+    height: 100vh;
+    position: relative;
+    background: #0b1120;
+    overflow: hidden;
+  }
+
+  #viewport3d {
+    width: 100%;
+    height: 100%;
+    user-select: none;
+    touch-action: none;
+  }
+
+  /* Single tiny edge tab to collapse/expand sidebar for 100% full-monitor play */
+  .drawer-toggle {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    background: rgba(17, 25, 43, 0.88);
+    border: 1px solid var(--border);
+    border-right: none;
+    border-radius: 10px 0 0 10px;
+    color: #e2e8f0;
+    padding: 12px 6px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    writing-mode: vertical-rl;
+    letter-spacing: 2px;
+    transition: background 0.15s;
+  }
+  .drawer-toggle:hover { background: #1e293b; color: #fde047; }
+
+  /* Brief non-blocking win/miss banner */
+  .banner-toast {
+    position: absolute;
+    left: 50%;
+    top: 14%;
+    transform: translate(-50%, -10px) scale(0.9);
+    padding: 10px 22px;
+    border-radius: 14px;
+    font-size: 20px;
+    font-weight: 900;
+    color: #fff;
+    pointer-events: none;
+    opacity: 0;
+    transition: all 0.2s ease;
+    text-align: center;
+    white-space: nowrap;
+    z-index: 12;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.75);
+  }
+  .banner-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .banner-toast.win {
+    background: linear-gradient(135deg, #f59e0b, #e11d48);
+    border: 2px solid #fef08a;
+    box-shadow: 0 0 32px rgba(250, 204, 21, 0.8);
+  }
+  .banner-toast.miss {
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid #64748b;
+    font-size: 15px;
+  }
+
+  /* ===== RIGHT SIDEBAR (All Controls & Charts OUTSIDE the 3D view!) ===== */
+  .sidebar {
+    width: 396px;
+    flex-shrink: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 10px 12px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: width 0.22s ease, padding 0.22s ease;
+  }
+  .sidebar.collapsed {
+    width: 0;
+    padding: 0;
+    border-left: none;
+    overflow: hidden;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: #f8fafc;
+  }
+  .badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: rgba(56, 189, 248, 0.15);
+    color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    white-space: nowrap;
+  }
+  .badge.gold {
+    background: rgba(250, 204, 21, 0.15);
+    color: #facc15;
+    border-color: rgba(250, 204, 21, 0.4);
+  }
+  .badge.green {
+    background: rgba(74, 222, 128, 0.15);
+    color: #4ade80;
+    border-color: rgba(74, 222, 128, 0.4);
+  }
+
+  .status-strip {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #e2e8f0;
+    margin-bottom: 8px;
+  }
+  .status-strip strong { color: #fde047; }
+
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .btn {
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #475569;
+    background: #0b1220;
+    color: #e2e8f0;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .btn:hover { background: #334155; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.primary { background: linear-gradient(135deg, #2563eb, #0284c7); border-color: #38bdf8; color: #fff; }
+  .btn.warn { background: linear-gradient(135deg, #d97706, #ea580c); border-color: #fbbf24; color: #fff; }
+  .btn.danger { background: linear-gradient(135deg, #ef4444, #be123c); border-color: #fda4af; color: #fff; }
+  .btn.active { background: linear-gradient(135deg, #f59e0b, #ea580c); border-color: #fde047; color: #fff; }
+
+  .slider-box {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 9px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    transition: border-color 0.14s;
+  }
+  .slider-box.pulling {
+    border-color: #facc15;
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.25);
+  }
+  .slider-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    margin-bottom: 4px;
+  }
+  .pull-bar-bg {
+    height: 8px;
+    background: #1e293b;
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 6px;
+    position: relative;
+  }
+  .pull-bar-bg::after {
+    content: "";
+    position: absolute;
+    left: 18%;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: rgba(255, 255, 255, 0.75);
+  }
+  .pull-bar-fill {
+    height: 100%;
+    width: 55%;
+    background: linear-gradient(90deg, #94a3b8 0%, #38bdf8 22%, #4ade80 50%, #facc15 75%, #ef4444 100%);
+    transition: width 0.04s;
+  }
+  input[type="range"] { width: 100%; accent-color: #f59e0b; cursor: pointer; }
+  .slider-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .mult-chips {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 7px;
+  }
+  .mult-chip {
+    padding: 3px 9px;
+    border-radius: 99px;
+    border: 1px solid #475569;
+    background: #0b1220;
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .mult-chip.active {
+    background: linear-gradient(135deg, #f59e0b, #dc2626);
+    border-color: #fef08a;
+    color: #fff;
+  }
+
+  .toggle-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+  }
+  .toggle-row label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+
+  /* Probability Grid */
+  .prob-grid {
+    display: grid;
+    grid-template-columns: repeat(11, 1fr);
+    gap: 2px;
+    margin-top: 6px;
+  }
+  .prob-col {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 3px 1px;
+    text-align: center;
+    cursor: pointer;
+  }
+  .prob-col.lit { border-color: #facc15; background: rgba(250, 204, 21, 0.14); }
+  .prob-col.target { border-color: #fb7185; box-shadow: 0 0 6px rgba(251, 113, 133, 0.45); }
+  .prob-bar-wrap {
+    height: 50px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 1px;
+    padding: 1px;
+  }
+  .prob-bar { width: 7px; border-radius: 2px 2px 0 0; transition: height 0.16s; }
+  .prob-bar.cur { background: linear-gradient(180deg, #38bdf8, #0284c7); }
+  .prob-bar.avg { background: rgba(148, 163, 184, 0.4); width: 4px; }
+  .prob-col.lit .prob-bar.cur { background: linear-gradient(180deg, #fef08a, #f59e0b); }
+  .prob-slot-num { font-size: 9px; font-weight: 800; color: #e2e8f0; margin-top: 2px; }
+  .prob-val { font-size: 8.5px; font-weight: 700; color: #38bdf8; }
+  .prob-col.lit .prob-val { color: #fde047; }
+  .prob-avg-val { font-size: 7.5px; color: #64748b; }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .kpi {
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 7px;
+    padding: 6px;
+    text-align: center;
+  }
+  .kpi-label { font-size: 10px; color: var(--muted); }
+  .kpi-val { font-size: 13px; font-weight: 900; margin-top: 2px; }
+
+  .slot-picker { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
+  .slot-pill {
+    width: 28px; height: 24px;
+    border-radius: 5px; border: 1px solid #475569;
+    background: #0b1220; color: #cbd5e1;
+    font-size: 11px; font-weight: 800; cursor: pointer;
+  }
+  .slot-pill.selected { background: #e11d48; border-color: #fda4af; color: #fff; }
+
+  .note-box {
+    background: rgba(11, 18, 32, 0.8);
+    border-left: 3px solid #f59e0b;
+    padding: 6px 9px;
+    border-radius: 0 7px 7px 0;
+    font-size: 11px;
+    line-height: 1.48;
+    color: #cbd5e1;
+    margin-top: 6px;
+  }
+  .note-box strong { color: #fef08a; }
+
+  table.math-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+    margin-top: 4px;
+  }
+  table.math-table th, table.math-table td {
+    padding: 4px 3px;
+    border-bottom: 1px solid #334155;
+    text-align: center;
+  }
+  table.math-table th { color: #94a3b8; background: rgba(11, 18, 32, 0.65); }
+  table.math-table tr.active-row { background: rgba(250, 204, 21, 0.14); color: #fef08a; font-weight: 800; }
+
+  @media (max-width: 900px) {
+    .app-layout { flex-direction: column; overflow-y: auto; height: auto; }
+    .stage-pane { height: 70vh; width: 100%; }
+    .sidebar { width: 100%; height: auto; overflow-y: visible; }
+    .drawer-toggle { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app-layout">
+  <!-- ===== FULL-HEIGHT UNOBSTRUCTED 3D STAGE (ZERO OVERLAYS BLOCKING VIEW!) ===== -->
+  <div class="stage-pane">
+    <div id="viewport3d"></div>
+    <button class="drawer-toggle" id="drawerToggleBtn" title="收合/展開右側面板">收合面板</button>
+    <div id="bannerToast" class="banner-toast"></div>
+  </div>
+
+  <!-- ===== RIGHT SIDEBAR: ALL CONTROLS, CAMERA, PROBABILITY & PHYSICS LAB ===== -->
+  <aside class="sidebar" id="sidebar">
+    <!-- Card 0: Camera & Glass Controls (Moved OUT of 3D stage so zooming is 100% unobstructed!) -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📷 3D 鏡頭視角 &amp; 玻璃罩</div>
+        <span class="badge gold" id="bankSummary">持有 30 鋼珠｜押注 0</span>
+      </div>
+      <div class="btn-row" style="margin-bottom:6px;">
+        <button class="btn active" data-cam="arcade">實拍視角</button>
+        <button class="btn" data-cam="top">正上方瞄準</button>
+        <button class="btn" data-cam="closeup">鋼珠與拉把特寫</button>
+        <button class="btn active" id="glassToggleBtn">🪟 玻璃罩：開</button>
+      </div>
+      <div class="btn-row" style="margin-bottom:6px;">
+        <button class="btn danger" id="bangGlassBtn" title="也可以直接用滑鼠點擊 3D 機台的玻璃罩！">✊ 敲機台玻璃發洩</button>
+        <button class="btn" id="repairGlassBtn">🔧 換新玻璃</button>
+        <button class="btn" id="clearBallsBtn" title="清掃滿出膠囊散落在地上的鋼珠">🧹 收拾散落珠</button>
+        <button class="btn warn" id="previewSsjBtn" title="預覽集氣中獎時的超級賽亞人全機台爆氣！">⚡ 超賽爆氣預覽</button>
+        <span class="badge green" id="glassHealthBadge" style="align-self:center;">玻璃：完好 (0下)</span>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;line-height:1.45;">
+        🖱️ <strong style="color:#e2e8f0;">左鍵拖曳</strong> 360°旋轉｜<strong style="color:#e2e8f0;">右鍵 / 中鍵 / Shift+左鍵拖曳</strong> 自由平移視角｜<strong style="color:#e2e8f0;">滾輪</strong> 縮放｜<strong style="color:#e2e8f0;">雙擊空白處</strong> 重置
+      </div>
+      <div class="status-strip" id="stageStatus">
+        🐉 <strong>七龍珠主題鋼珠台</strong>：點<strong>龍珠雷達按鈕 / 投珠口</strong>開局 → 拉右下<strong>金屬拉把</strong>發射龜派氣功！
+      </div>
+    </div>
+
+    <!-- Card 1: Steel Ball Bet, Coin Exchange & Spring Plunger Force -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">⚙️ 投珠・投幣換珠 &amp; 彈簧力道</div>
+        <span class="badge">真實高反光不鏽鋼珠</span>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn primary" id="insertOneBtn">⚪ 投入 1 顆開局 (B)</button>
+        <button class="btn warn" id="insertFiveBtn">➕ 加碼 +5 顆</button>
+        <button class="btn warn" id="insertTenBtn">➕ 加碼 +10 顆</button>
+        <button class="btn danger" id="shootBtn">🚀 依滑桿力道發射 (SPACE)</button>
+        <button class="btn" id="refillBtn">🪙 投幣換 50 顆鋼珠</button>
+        <button class="btn" id="autoTenBtn">⚡ 連發 10 顆</button>
+      </div>
+
+      <div class="slider-box" id="pullBox">
+        <div class="slider-top">
+          <span><strong>龜派氣功蓄力 / 拉距</strong>：<strong id="powerPctText" style="color:#facc15;">55%</strong></span>
+          <span id="powerZoneText" style="color:#38bdf8;">中力 (偏中左 2~6 洞)</span>
+        </div>
+        <div class="pull-bar-bg">
+          <div class="pull-bar-fill" id="hudPowerFill" style="width:55%;"></div>
+        </div>
+        <input type="range" id="powerSlider" min="5" max="100" step="1" value="55" />
+        <div class="slider-ticks">
+          <span>5~16% 爬不過滾回</span>
+          <span>20~40% 輕力右區</span>
+          <span>45~75% 中左區</span>
+          <span>100% 滿氣發射</span>
+        </div>
+      </div>
+
+      <!-- Live Ball Ki Charge Meter -->
+      <div class="slider-box" id="kiBox" style="padding:7px 10px;">
+        <div class="slider-top" style="margin-bottom:4px;">
+          <span>🔥 <strong>鋼珠撞釘集氣 (Ki)</strong>：<strong id="kiPctText" style="color:#38bdf8;">0%</strong></span>
+          <span id="kiStageText" style="font-size:11px;color:#94a3b8;">撞越多釘子氣越強・中獎觸發超賽！</span>
+        </div>
+        <div class="pull-bar-bg" style="margin-bottom:0;">
+          <div class="pull-bar-fill" id="kiBarFill" style="width:0%;background:linear-gradient(90deg,#0284c7,#38bdf8,#facc15,#fef08a);"></div>
+        </div>
+      </div>
+
+      <div class="mult-chips">
+        <span style="font-size:11px;color:#94a3b8;">倍率：</span>
+        <button class="mult-chip active" data-mult="auto">🎲 隨機轉盤</button>
+        <button class="mult-chip" data-mult="2">2x</button>
+        <button class="mult-chip" data-mult="4">4x</button>
+        <button class="mult-chip" data-mult="6">6x</button>
+        <button class="mult-chip" data-mult="8">8x</button>
+        <button class="mult-chip" data-mult="10">10x</button>
+      </div>
+
+      <div class="toggle-row">
+        <label><input type="checkbox" id="chkGlass" checked /> 玻璃罩</label>
+        <label><input type="checkbox" id="chkHeatmap" checked /> 機率條</label>
+        <label><input type="checkbox" id="chkOverlay" /> 軌跡點</label>
+        <label><input type="checkbox" id="chkSound" checked /> 音效</label>
+      </div>
+    </div>
+
+    <!-- Card 2: Live 11-Slot Heavy-Steel-Ball Probability Chart -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📊 11 洞落點機率 (力道 <span id="simPowerLabel" style="color:#38bdf8;">55%</span>)</div>
+        <button class="btn" id="runSimBtn" style="padding:3px 8px;font-size:10.5px;">🧪 重跑 1,700 顆</button>
+      </div>
+
+      <div class="prob-grid" id="probGrid"></div>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="kpi-label">本局倍率 / 亮燈</div>
+          <div class="kpi-val" style="color:#facc15;" id="kpiMult">待投珠</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">目前力道中獎率 / 期望值</div>
+          <div class="kpi-val" style="color:#38bdf8;" id="kpiHitEV">--</div>
+        </div>
+        <div class="kpi" style="grid-column: span 2;">
+          <div class="kpi-label">本次實戰紀錄 (勝場 / 總場 / 實戰返還率)</div>
+          <div class="kpi-val" id="kpiSession">0 / 0 (--)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 3: Targeting & Realistic Physics Lab -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">🎯 控球與物理對照實驗室</div>
+        <span class="badge green" id="modeBadge">真實重力鋼珠物理</span>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:4px;">
+        <button class="btn active" data-ctrl="pure">1. 純真實物理</button>
+        <button class="btn" data-ctrl="inverse">2. 逆向力道查表</button>
+        <button class="btn" data-ctrl="micro_bias">3. 商業控台演示</button>
+      </div>
+
+      <div id="targetPickerWrap" style="display:none;">
+        <div style="font-size:11px;color:#cbd5e1;margin-top:3px;">
+          目標洞：<strong id="targetHintText" style="color:#fda4af;"></strong>
+        </div>
+        <div class="slot-picker" id="slotPicker"></div>
+      </div>
+
+      <div class="note-box" id="ctrlExplainBox">
+        <strong>真實重鋼珠＋細鐵釘物理</strong>：高光澤不鏽鋼珠在 10° 傾斜木板上滾動（鐵釘恢復係數 <strong>0.30</strong>、切線摩擦 10%），撞釘只有短促清脆的金屬聲與小幅偏折，拉把拉太輕（&lt;18%）會真的滾回拉把！
+      </div>
+    </div>
+
+    <!-- Card 4: Multiplier Math & RTP Table -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">🧮 2/4/6/8/10 倍率與 RTP</div>
+        <span class="badge">隨機 91.2%｜瞄準 139.2%</span>
+      </div>
+      <table class="math-table" id="mathTable">
+        <thead>
+          <tr>
+            <th>倍率</th>
+            <th>權重</th>
+            <th>亮燈</th>
+            <th>隨機命中</th>
+            <th>單局期望</th>
+            <th>加權 RTP</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </aside>
+</div>
+
+<script src="./three.min.js"></script>
+<script src="./physics.js"></script>
+<script src="./precomputed-stats.js"></script>
+<script src="./dbz-assets.js"></script>
+<script src="./fist-asset.js"></script>
+<script src="./audio.js"></script>
+<script src="./scene3d.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const P = window.PinballPhysics;
+  const B = P.BOARD;
+  const PRE = window.PINBALL_PRECOMPUTED;
+  const SFX = window.PinballAudio;
+
+  const state = {
+    bank: 30,
+    bet: 0,
+    lockedMult: null,
+    currentTier: null,
+    litLanes: [],
+    power: 55,
+    previewSliderPull: false,
+    controlMode: 'pure',
+    targetSlot: 5,
+    showGlass: true,
+    enableBloom: true,
+    showHeatmap: true,
+    showOverlay: false,
+    ball: null,
+    ballKi: 0,
+    ballNailCount: 0,
+    rouletteTimer: null,
+    autoQueue: 0,
+    session: { shots: 0, wins: 0, totalBet: 0, totalWon: 0 },
+    probData: {
+      overall: PRE ? PRE.overallProbs.slice() : new Array(11).fill(1 / 11),
+      byPower: PRE ? JSON.parse(JSON.stringify(PRE.byPower)) : {},
+      bestPower: PRE ? PRE.bestPowerForSlot.slice() : [],
+    },
+  };
+
+  // DOM refs
+  const viewport3d = document.getElementById('viewport3d');
+  const sidebar = document.getElementById('sidebar');
+  const drawerToggleBtn = document.getElementById('drawerToggleBtn');
+  const pullBox = document.getElementById('pullBox');
+  const hudPowerFill = document.getElementById('hudPowerFill');
+  const stageStatus = document.getElementById('stageStatus');
+  const bannerToast = document.getElementById('bannerToast');
+  const bankSummary = document.getElementById('bankSummary');
+  const powerSlider = document.getElementById('powerSlider');
+  const powerPctText = document.getElementById('powerPctText');
+  const powerZoneText = document.getElementById('powerZoneText');
+  const simPowerLabel = document.getElementById('simPowerLabel');
+  const shootBtn = document.getElementById('shootBtn');
+  const probGrid = document.getElementById('probGrid');
+  const kpiMult = document.getElementById('kpiMult');
+  const kpiHitEV = document.getElementById('kpiHitEV');
+  const kpiSession = document.getElementById('kpiSession');
+  const modeBadge = document.getElementById('modeBadge');
+  const targetPickerWrap = document.getElementById('targetPickerWrap');
+  const targetHintText = document.getElementById('targetHintText');
+  const slotPicker = document.getElementById('slotPicker');
+  const ctrlExplainBox = document.getElementById('ctrlExplainBox');
+  const glassToggleBtn = document.getElementById('glassToggleBtn');
+  const glassHealthBadge = document.getElementById('glassHealthBadge');
+  const kiPctText = document.getElementById('kiPctText');
+  const kiStageText = document.getElementById('kiStageText');
+  const kiBarFill = document.getElementById('kiBarFill');
+  const kiBox = document.getElementById('kiBox');
+
+  function updateKiUI() {
+    const k = state.ballKi;
+    kiPctText.textContent = `${k}% (${state.ballNailCount}撞)`;
+    kiBarFill.style.width = `${k}%`;
+    kiBox.classList.toggle('pulling', k >= 50);
+    if (k === 0) {
+      kiPctText.style.color = '#94a3b8';
+      kiStageText.textContent = '撞越多鐵釘越集氣・中獎觸發超賽！';
+      kiStageText.style.color = '#94a3b8';
+    } else if (k < 50) {
+      kiPctText.style.color = '#38bdf8';
+      kiStageText.textContent = '🔵 藍氣匯聚中（中獎即發動氣焰！）';
+      kiStageText.style.color = '#38bdf8';
+    } else if (k < 100) {
+      kiPctText.style.color = '#facc15';
+      kiStageText.textContent = '⚡ 黃金賽亞人氣焰！中獎將覺醒！';
+      kiStageText.style.color = '#facc15';
+    } else {
+      kiPctText.style.color = '#fef08a';
+      kiStageText.textContent = '🔥 MAX 限界突破！超級賽亞人待機中！';
+      kiStageText.style.color = '#fef08a';
+    }
+  }
+
+  function updateGlassHealthUI(count) {
+    if (count === 0) {
+      glassHealthBadge.textContent = '玻璃：完好 (0下)';
+      glassHealthBadge.className = 'badge green';
+    } else if (count < 3) {
+      glassHealthBadge.textContent = `玻璃：微震 (${count}下)`;
+      glassHealthBadge.className = 'badge';
+    } else if (count < 6) {
+      glassHealthBadge.textContent = `玻璃：出現裂痕 (${count}下)`;
+      glassHealthBadge.className = 'badge gold';
+    } else {
+      glassHealthBadge.textContent = `玻璃：嚴重龜裂！(${count}下)`;
+      glassHealthBadge.className = 'badge';
+      glassHealthBadge.style.color = '#fb7185';
+      glassHealthBadge.style.borderColor = 'rgba(251,113,133,0.6)';
+      glassHealthBadge.style.background = 'rgba(244,63,94,0.18)';
+    }
+    if (count < 6) {
+      glassHealthBadge.style.color = '';
+      glassHealthBadge.style.borderColor = '';
+      glassHealthBadge.style.background = '';
+    }
+  }
+
+  // ---- Mount Fullscreen 3D Scene ----
+  const view3d = window.PinballScene3D.create(viewport3d, {
+    canPull: () => !state.ball && !state.rouletteTimer,
+    onPullChange: (pct, isPulling) => {
+      state.power = pct;
+      state.previewSliderPull = false;
+      pullBox.classList.toggle('pulling', isPulling);
+      refreshUI();
+    },
+    onPlungerRelease: (releasedPct) => {
+      pullBox.classList.remove('pulling');
+      state.power = releasedPct;
+      launchBall(releasedPct, true);
+    },
+    onInsertMarble: () => insertMarbles(1),
+    onRefill: () => triggerRefill(50),
+    onSelectMultiplier: (m) => lockMultiplier(m),
+    onGlassBang: (count, hitLx) => {
+      updateGlassHealthUI(count);
+      // Real physical table-tilt nudge on the rolling steel ball if a ball is currently in play!
+      if (state.ball && state.ball.hasExitedLaunch && !state.ball.settled) {
+        const pushDir = hitLx >= 0 ? -1 : 1;
+        state.ball.vx += pushDir * (45 + Math.random() * 45);
+        state.ball.vy -= 25 + Math.random() * 25;
+      }
+      if (count === 1) showToast('✊ 咚！別敲太大力，老闆在看了！', 'miss');
+      else if (count === 2) showToast('✊ 砰！機台晃起來了！再敲玻璃要裂了喔！', 'miss');
+      else if (count === 3) showToast('⚠️ 咔嚓！玻璃罩出現裂痕了！', 'win');
+      else if (count === 5) showToast('💥 蜘蛛網裂痕擴散中！鋼珠都被震跳起來了！', 'win');
+      else if (count >= 7) showToast('🚨 玻璃快碎光了！老闆拿棍子衝過來了！(可點更換新玻璃)', 'win');
+    },
+  });
+
+  // Sidebar collapse toggle (expands 3D stage to 100% full screen!)
+  drawerToggleBtn.addEventListener('click', () => {
+    const collapsed = sidebar.classList.toggle('collapsed');
+    drawerToggleBtn.textContent = collapsed ? '展開面板' : '收合面板';
+    setTimeout(() => view3d.resize(), 240);
+  });
+
+  function getProbsForPower(powerPct) {
+    if (powerPct < 18) return new Array(B.NUM_SLOTS).fill(0);
+    const p = Math.max(20, Math.min(100, powerPct));
+    const low = Math.floor(p / 5) * 5;
+    const high = Math.min(100, low + 5);
+    const a = state.probData.byPower[low] || state.probData.overall;
+    const b = state.probData.byPower[high] || a;
+    if (high === low) return a;
+    const t = (p - low) / (high - low);
+    return a.map((v, i) => v * (1 - t) + b[i] * t);
+  }
+
+  let toastTimer = null;
+  function showToast(text, cls) {
+    bannerToast.textContent = text;
+    bannerToast.className = `banner-toast show ${cls || ''}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => bannerToast.classList.remove('show'), 1700);
+  }
+
+  function initUI() {
+    probGrid.innerHTML = '';
+    for (let i = 0; i < B.NUM_SLOTS; i++) {
+      const col = document.createElement('div');
+      col.className = 'prob-col';
+      col.id = `probCol-${i}`;
+      col.title = `點擊將 ${i + 1} 號洞設為瞄準目標`;
+      col.innerHTML = `
+        <div class="prob-bar-wrap">
+          <div class="prob-bar cur" id="probBarCur-${i}" style="height:20%"></div>
+          <div class="prob-bar avg" id="probBarAvg-${i}" style="height:20%"></div>
+        </div>
+        <div class="prob-slot-num">${i + 1}</div>
+        <div class="prob-val" id="probVal-${i}">9%</div>
+        <div class="prob-avg-val" id="probAvg-${i}">均9%</div>
+      `;
+      col.addEventListener('click', () => {
+        state.targetSlot = i;
+        if (state.controlMode === 'pure') setControlMode('inverse');
+        else {
+          applyInversePower();
+          refreshUI();
+        }
+      });
+      probGrid.appendChild(col);
+    }
+
+    slotPicker.innerHTML = '';
+    for (let i = 0; i < B.NUM_SLOTS; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'slot-pill';
+      btn.textContent = String(i + 1);
+      btn.dataset.slot = i;
+      btn.addEventListener('click', () => {
+        state.targetSlot = i;
+        applyInversePower();
+        refreshUI();
+      });
+      slotPicker.appendChild(btn);
+    }
+
+    const tbody = document.querySelector('#mathTable tbody');
+    tbody.innerHTML = '';
+    for (const tier of P.MULTIPLIERS) {
+      const hitProb = tier.litCount / B.NUM_SLOTS;
+      const ev = tier.mult * hitProb;
+      const contrib = tier.weight * ev;
+      const tr = document.createElement('tr');
+      tr.dataset.mult = tier.mult;
+      tr.innerHTML = `
+        <td style="color:${tier.color};font-weight:900;">${tier.mult} 倍</td>
+        <td>${(tier.weight * 100).toFixed(0)}%</td>
+        <td>${tier.litCount} 燈</td>
+        <td>${(hitProb * 100).toFixed(1)}%</td>
+        <td>${(ev * 100).toFixed(1)}%</td>
+        <td>${(contrib * 100).toFixed(1)}%</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  function refreshUI() {
+    view3d.updateLedDisplay(state.bank, state.bet);
+    bankSummary.textContent = `持有 ${state.bank} 鋼珠｜押注 ${state.bet}`;
+
+    powerSlider.value = state.power;
+    powerPctText.textContent = `${state.power}%`;
+    simPowerLabel.textContent = `${state.power}%`;
+    hudPowerFill.style.width = `${state.power}%`;
+
+    if (state.power < 18) {
+      powerZoneText.textContent = '⚠️ 太輕！鋼珠會滾回拉把';
+    } else if (state.power <= 40) {
+      powerZoneText.textContent = '輕力 → 偏向右側 7~11 洞';
+    } else if (state.power <= 72) {
+      powerZoneText.textContent = '中力 → 偏向中左 2~6 洞';
+    } else {
+      powerZoneText.textContent = '強力 → 衝過弧頂偏向 1~6 洞';
+    }
+
+    document.querySelectorAll('#mathTable tbody tr').forEach((tr) => {
+      const m = Number(tr.dataset.mult);
+      tr.classList.toggle('active-row', Boolean(state.currentTier && state.currentTier.mult === m));
+    });
+
+    const curProbs = getProbsForPower(state.power);
+    const litSet = new Set(state.litLanes);
+    let maxP = 0.22;
+    for (let i = 0; i < B.NUM_SLOTS; i++) if (curProbs[i] > maxP) maxP = curProbs[i];
+
+    let litProbSum = 0;
+    for (let i = 0; i < B.NUM_SLOTS; i++) {
+      const col = document.getElementById(`probCol-${i}`);
+      const isLit = litSet.has(i);
+      const isTarget = state.controlMode !== 'pure' && state.targetSlot === i;
+      col.classList.toggle('lit', isLit);
+      col.classList.toggle('target', isTarget);
+
+      const cp = curProbs[i];
+      const ap = state.probData.overall[i];
+      if (isLit) litProbSum += cp;
+
+      document.getElementById(`probBarCur-${i}`).style.height = `${Math.max(3, (cp / maxP) * 100)}%`;
+      document.getElementById(`probBarAvg-${i}`).style.height = `${Math.max(3, (ap / maxP) * 100)}%`;
+      document.getElementById(`probVal-${i}`).textContent = `${(cp * 100).toFixed(0)}%`;
+      document.getElementById(`probAvg-${i}`).textContent = `${(ap * 100).toFixed(0)}%`;
+    }
+
+    if (state.currentTier) {
+      const potWin = state.bet > 0 ? state.bet * state.currentTier.mult : state.currentTier.mult;
+      kpiMult.textContent = state.bet > 0
+        ? `${state.currentTier.mult}x・中退 ${potWin}珠`
+        : `${state.currentTier.mult}x / ${state.litLanes.length}燈`;
+      if (state.power < 18) {
+        kpiHitEV.textContent = '滾回重射';
+      } else {
+        const ev = litProbSum * state.currentTier.mult * 100;
+        kpiHitEV.textContent = `${(litProbSum * 100).toFixed(1)}% / EV ${ev.toFixed(0)}%`;
+        kpiHitEV.style.color = ev >= 100 ? '#4ade80' : '#38bdf8';
+      }
+    } else {
+      kpiMult.textContent = '待投珠';
+      kpiHitEV.textContent = '--';
+    }
+
+    const s = state.session;
+    const rtp = s.totalBet > 0 ? `${((s.totalWon / s.totalBet) * 100).toFixed(0)}%` : '--';
+    kpiSession.textContent = `${s.wins} / ${s.shots} (${rtp})`;
+
+    document.querySelectorAll('.slot-pill').forEach((b) => {
+      b.classList.toggle('selected', Number(b.dataset.slot) === state.targetSlot);
+    });
+    const bestInfo = state.probData.bestPower[state.targetSlot];
+    if (bestInfo) {
+      targetHintText.textContent =
+        state.controlMode === 'inverse'
+          ? `${state.targetSlot + 1}號洞最佳純物理力道 ${bestInfo.power}%（命中率 ${(bestInfo.prob * 100).toFixed(1)}%）`
+          : `${state.targetSlot + 1}號洞（${bestInfo.power}% 力道＋下層運動學攔截微調）`;
+    }
+
+    const insertOneBtn = document.getElementById('insertOneBtn');
+    const insertFiveBtn = document.getElementById('insertFiveBtn');
+    const insertTenBtn = document.getElementById('insertTenBtn');
+    const MAX_BET = 100; // 1 顆開局 + 最多加碼 99 顆 = 共 100 顆!
+    if (state.bet > 0) {
+      insertOneBtn.textContent = `➕ 加碼 +1 珠 (B)`;
+      insertFiveBtn.textContent = `➕ 加碼 +5 珠`;
+      insertTenBtn.textContent = `➕ 加碼 +10 珠`;
+    } else {
+      insertOneBtn.textContent = `⚪ 投入 1 顆開局 (B)`;
+      insertFiveBtn.textContent = `⚪ 連投 5 顆押注`;
+      insertTenBtn.textContent = `⚪ 連投 10 顆押注`;
+    }
+    insertOneBtn.disabled = Boolean(state.ball) || state.bet >= MAX_BET;
+    insertFiveBtn.disabled = Boolean(state.ball) || state.bet >= MAX_BET;
+    insertTenBtn.disabled = Boolean(state.ball) || state.bet >= MAX_BET;
+
+    // Lock multiplier chips visually once extra marbles (>1) have been added or ball is in play
+    const multLockedForRound = Boolean(state.ball) || state.bet > 1;
+    document.querySelectorAll('.mult-chip').forEach((c) => {
+      c.disabled = multLockedForRound;
+      c.style.opacity = multLockedForRound ? '0.45' : '';
+    });
+
+    shootBtn.disabled = Boolean(state.ball) || Boolean(state.rouletteTimer);
+    if (state.ball) {
+      stageStatus.innerHTML = `⚪ <strong>鋼珠滾動中...</strong>（本局押 <strong>${state.bet} 珠 × ${state.currentTier ? state.currentTier.mult : 2} 倍</strong>）撞釘集氣中！`;
+    } else if (state.bet > 0 && state.currentTier) {
+      const lanesStr = state.litLanes.map((l) => l + 1).join('、');
+      const potWin = state.bet * state.currentTier.mult;
+      const remain = MAX_BET - state.bet;
+      const phaseHint = state.bet === 1
+        ? `可點背板換倍率，或再投珠加碼（還可加 ${remain} 顆）`
+        : `倍率已鎖定！還可加碼 ${remain} 顆（上限 100），拉拉把發射後下局才會刷新倍率`;
+      stageStatus.innerHTML = `🔥 押 <strong>${state.bet}/100 珠 × ${state.currentTier.mult} 倍 ＝ 中獎退 ${potWin} 珠</strong>｜亮燈：<strong>[${lanesStr}]</strong>｜${phaseHint}`;
+    } else {
+      stageStatus.innerHTML = '💡 <strong>先投 1 顆鋼珠開局</strong> → 選倍率（2/4/6/8/10）→ <strong>再投最多 99 顆加碼（共 100 顆，倍率不刷新）</strong> → 拉拉把發射！';
+    }
+
+    glassToggleBtn.classList.toggle('active', state.showGlass);
+    glassToggleBtn.textContent = state.showGlass ? '🪟 玻璃罩：開' : '🪟 玻璃罩：掀開';
+    document.getElementById('chkGlass').checked = state.showGlass;
+  }
+
+  function triggerRefill(amount) {
+    state.bank += amount;
+    SFX.marbleInsert();
+    view3d.playRefillAnimation(amount);
+    showToast(`🪙 投幣成功！實際退珠 +${amount} 顆鋼珠（滿出膠囊會掉到地上！）`, 'win');
+    refreshUI();
+  }
+
+  function lockMultiplier(m) {
+    if (state.ball) {
+      showToast('鋼珠滾動中無法更換倍率，請等本局結算！', 'miss');
+      return;
+    }
+    // Once extra marbles (>1) have been inserted, multiplier is STRICTLY LOCKED until after launch!
+    if (state.bet > 1) {
+      const curM = state.currentTier ? state.currentTier.mult : 2;
+      showToast(`🔒 已加碼押注 ${state.bet} 珠，本局倍率鎖定為 ${curM} 倍！需發射後下一局投第 1 顆才會刷新`, 'miss');
+      return;
+    }
+    clearInterval(state.rouletteTimer);
+    state.rouletteTimer = null;
+
+    if (m === 'auto') {
+      state.lockedMult = null;
+      document.querySelectorAll('.mult-chip').forEach((c) => c.classList.toggle('active', c.dataset.mult === 'auto'));
+      if (state.bet === 1) {
+        const tier = P.rollMultiplier();
+        state.currentTier = tier;
+        state.litLanes = P.pickLitLanes(tier.litCount);
+        view3d.setMultiplierLamp(tier.mult, null);
+        SFX.rouletteLock();
+        showToast(`🎲 重抽倍率：${tier.mult} 倍（亮 ${tier.litCount} 燈）→ 現在可再投最多 99 顆加碼！`, 'miss');
+      } else {
+        showToast('已恢復隨機倍率轉盤 (2/4/6/8/10)', 'miss');
+      }
+      refreshUI();
+      return;
+    }
+    state.lockedMult = m;
+    document.querySelectorAll('.mult-chip').forEach((c) => c.classList.toggle('active', Number(c.dataset.mult) === m));
+    const tier = P.MULTIPLIERS.find((t) => t.mult === m);
+    state.currentTier = tier;
+    state.litLanes = P.pickLitLanes(tier.litCount);
+    view3d.setMultiplierLamp(m, null);
+    SFX.rouletteLock();
+    if (state.bet === 1) {
+      showToast(`🎯 已選定 ${m} 倍（亮 ${tier.litCount} 燈）！現在可再投最多 99 顆加碼（倍率不再刷新）`, 'win');
+    } else {
+      showToast(`已選定 ${m} 倍模式（亮 ${tier.litCount} 燈），投第 1 顆開局後即可加碼！`, 'miss');
+    }
+    refreshUI();
+  }
+
+  function insertMarbles(count) {
+    if (state.ball) return;
+    const MAX_BET = 100; // 原本 1 顆 + 後續最多加碼 99 顆 = 共 100 顆!
+    if (state.bet >= MAX_BET) {
+      showToast(`已達單局上限 ${MAX_BET} 顆（1 顆開局 + 99 顆加碼）！請拉拉把發射`, 'miss');
+      return;
+    }
+    if (state.bank <= 0) triggerRefill(50);
+    const maxCanAdd = Math.min(count, state.bank, MAX_BET - state.bet);
+    if (maxCanAdd <= 0) return;
+
+    const isFirstMarbleOfRound = state.bet === 0;
+    state.bank -= maxCanAdd;
+    state.bet += maxCanAdd;
+    SFX.buttonClick();
+    SFX.marbleInsert();
+    view3d.animateArcadeButton();
+    view3d.playInsertAnimation();
+
+    // STRICT RULE: When inserting additional marbles (bet was already > 0),
+    // NEVER refresh/re-roll the multiplier or lit lanes! Only refreshing on the 1st marble AFTER launch!
+    if (!isFirstMarbleOfRound) {
+      if (state.currentTier) {
+        const potWin = state.bet * state.currentTier.mult;
+        showToast(`🔥 加碼 +${maxCanAdd} 珠！押 ${state.bet}/100 珠 × ${state.currentTier.mult} 倍（鎖定不刷新）→ 中獎退 ${potWin} 珠！`, 'win');
+      } else {
+        showToast(`🔥 加碼 +${maxCanAdd} 珠！（本局已押 ${state.bet}/100 珠）`, 'win');
+      }
+      refreshUI();
+      return;
+    }
+
+    // ONLY on the 1st marble of a brand new round (after previous launch finished): roll / refresh multiplier & lit lanes!
+    const chosenTier = state.lockedMult
+      ? P.MULTIPLIERS.find((t) => t.mult === state.lockedMult)
+      : P.rollMultiplier();
+    const chosenLanes = P.pickLitLanes(chosenTier.litCount);
+
+    clearInterval(state.rouletteTimer);
+    const multOrder = [2, 4, 6, 8, 10];
+    let step = 0;
+    const totalSteps = state.autoQueue > 0 || state.lockedMult ? 1 : 9;
+
+    if (totalSteps <= 1) {
+      state.currentTier = chosenTier;
+      state.litLanes = chosenLanes;
+      state.rouletteTimer = null;
+      view3d.setMultiplierLamp(chosenTier.mult, null);
+      if (state.autoQueue <= 0) {
+        showToast(`⚪ 開局押 ${state.bet} 珠（${chosenTier.mult} 倍）→ 可選倍率或再加碼（最多 100 珠）！`, 'miss');
+      }
+      refreshUI();
+      return;
+    }
+
+    state.rouletteTimer = setInterval(() => {
+      const sweepM = multOrder[step % multOrder.length];
+      view3d.setMultiplierLamp(null, sweepM);
+      SFX.rouletteTick(step);
+      step++;
+      if (step >= totalSteps) {
+        clearInterval(state.rouletteTimer);
+        state.rouletteTimer = null;
+        state.currentTier = chosenTier;
+        state.litLanes = chosenLanes;
+        view3d.setMultiplierLamp(chosenTier.mult, null);
+        SFX.rouletteLock();
+        showToast(`🎲 開出 ${chosenTier.mult} 倍（亮 ${chosenTier.litCount} 燈）！可先選倍率再加碼（最多 100 珠）！`, 'miss');
+        refreshUI();
+      }
+    }, 45);
+    refreshUI();
+  }
+
+  function launchBall(overridePower, alreadySnapped) {
+    if (state.ball || state.rouletteTimer) return;
+    const usePower = typeof overridePower === 'number' ? overridePower : state.power;
+
+    if (state.bet <= 0) {
+      insertMarbles(1);
+      setTimeout(() => {
+        if (!state.ball && state.bet > 0 && !state.rouletteTimer) launchBall(usePower, false);
+      }, 450);
+      return;
+    }
+
+    if (!alreadySnapped) view3d.triggerPlungerSnap(usePower);
+    state.previewSliderPull = false;
+    state.ballKi = 0;
+    state.ballNailCount = 0;
+    updateKiUI();
+    view3d.clearTrail();
+
+    state.ball = P.createBall(usePower, {
+      guidedMode: state.controlMode === 'micro_bias' ? 'micro_bias' : 'pure',
+      targetSlot: state.targetSlot,
+    });
+    SFX.plungerSnap(usePower);
+    if (usePower >= 18) {
+      view3d.triggerKamehamehaBeam(usePower);
+      SFX.kameBlast(usePower);
+    }
+    refreshUI();
+  }
+
+  function resolveRound(slotIdx) {
+    SFX.setRollSpeed(0);
+    const bet = state.bet;
+    const mult = state.currentTier ? state.currentTier.mult : 2;
+    const isWin = state.litLanes.includes(slotIdx);
+    const finalKi = state.ballKi;
+
+    state.session.shots++;
+    state.session.totalBet += bet;
+
+    if (isWin) {
+      const won = bet * mult;
+      state.bank += won;
+      state.session.wins++;
+      state.session.totalWon += won;
+      if (finalKi >= 18) {
+        // SUPER SAIYAN CABINET AWAKENING!!
+        view3d.triggerSuperSaiyanMode(finalKi);
+        SFX.superSaiyanAwaken(finalKi);
+        const title = finalKi >= 70 ? '⚡🔥 超級賽亞人覺醒！！' : '⚡ 黃金爆氣中獎！！';
+        showToast(`${title} 集氣 ${finalKi}% 進 ${slotIdx + 1} 洞・押 ${bet} 珠 × ${mult} 倍爆退 ${won} 珠！`, 'win');
+      } else {
+        SFX.winFanfare(mult);
+        showToast(`🎉 進 ${slotIdx + 1} 號洞！押 ${bet} 珠 × ${mult} 倍退 ${won} 顆鋼珠！`, 'win');
+      }
+      view3d.spawnTrayPayoutMarbles(won);
+    } else {
+      SFX.missThud();
+      showToast(`掉入 ${slotIdx + 1} 號洞（押 ${bet} 珠・集氣 ${finalKi}%・未亮燈）`, 'miss');
+    }
+
+    state.bet = 0;
+    state.ball = null;
+    // Clear round multiplier & lit lanes so ONLY inserting the 1st ball of the NEXT round refreshes them!
+    state.currentTier = null;
+    state.litLanes = [];
+    view3d.setMultiplierLamp(null, null);
+    refreshUI();
+
+    if (state.autoQueue > 0) {
+      state.autoQueue--;
+      setTimeout(() => {
+        if (state.bank <= 0) triggerRefill(20);
+        insertMarbles(1);
+        launchBall(Math.max(25, state.power), false);
+      }, 240);
+    }
+  }
+
+  function applyInversePower() {
+    const info = state.probData.bestPower[state.targetSlot];
+    if (info) {
+      state.power = info.power;
+      state.previewSliderPull = true;
+    }
+  }
+
+  function setControlMode(mode) {
+    state.controlMode = mode;
+    document.querySelectorAll('[data-ctrl]').forEach((b) => b.classList.toggle('active', b.dataset.ctrl === mode));
+    if (mode === 'pure') {
+      targetPickerWrap.style.display = 'none';
+      modeBadge.textContent = '真實重力鋼珠物理';
+      ctrlExplainBox.innerHTML =
+        '<strong>真實重鋼珠＋細鐵釘物理</strong>：高光澤不鏽鋼珠在 10° 傾斜木板上滾動（鐵釘恢復係數 <strong>0.30</strong>、切線摩擦 10%），撞釘只有短促清脆的金屬聲與小幅偏折，拉把拉太輕（&lt;18%）會真的滾回拉把！';
+    } else if (mode === 'inverse') {
+      targetPickerWrap.style.display = 'block';
+      modeBadge.textContent = '逆向力道查表';
+      applyInversePower();
+      ctrlExplainBox.innerHTML =
+        '<strong>逆向力道查表（100% 純物理不作弊）</strong>：根據 20,400 顆重鋼珠模擬表自動對準目標洞最高機率拉距（技巧瞄準實測 RTP 139.2%）。';
+    } else {
+      targetPickerWrap.style.display = 'block';
+      modeBadge.textContent = '商業控台演示';
+      applyInversePower();
+      ctrlExplainBox.innerHTML =
+        '<strong>商業數位機台控球演示</strong>：射出後在中層碰釘與通過最後一排細鐵釘後施加平滑運動學攔截微調，演示數位電玩如何自然引導入洞。';
+    }
+    refreshUI();
+  }
+
+  function runLiveSim() {
+    const btn = document.getElementById('runSimBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ 運算中...';
+    setTimeout(() => {
+      const powers = [];
+      for (let p = 20; p <= 100; p += 5) powers.push(p);
+      const res = P.runMonteCarlo(100, powers, Date.now() & 0xfffffff);
+      state.probData.overall = res.probs;
+      state.probData.byPower = {};
+      for (const p of powers) state.probData.byPower[p] = res.byPower[p].probs;
+      state.probData.bestPower = [];
+      for (let s = 0; s < B.NUM_SLOTS; s++) {
+        let bestP = 55, bestProb = -1;
+        for (const p of powers) {
+          if (res.byPower[p].probs[s] > bestProb) {
+            bestProb = res.byPower[p].probs[s];
+            bestP = p;
+          }
+        }
+        state.probData.bestPower.push({ slot: s + 1, power: bestP, prob: bestProb });
+      }
+      btn.disabled = false;
+      btn.textContent = '🧪 重跑 1,700 顆';
+      showToast(`完成 1,700 顆即時驗證！(平均撞釘 ${res.avgPegHits.toFixed(1)} 次)`, 'win');
+      refreshUI();
+    }, 30);
+  }
+
+  // Controls
+  document.getElementById('insertOneBtn').addEventListener('click', () => insertMarbles(1));
+  document.getElementById('insertFiveBtn').addEventListener('click', () => insertMarbles(5));
+  document.getElementById('insertTenBtn').addEventListener('click', () => insertMarbles(10));
+  document.getElementById('refillBtn').addEventListener('click', () => triggerRefill(50));
+  shootBtn.addEventListener('click', () => launchBall(state.power, false));
+
+  document.getElementById('autoTenBtn').addEventListener('click', () => {
+    if (state.ball) return;
+    if (state.power < 20) state.power = 55;
+    state.autoQueue = 9;
+    if (state.bet <= 0) insertMarbles(1);
+    setTimeout(() => {
+      if (!state.ball) launchBall(state.power, false);
+    }, 80);
+  });
+
+  powerSlider.addEventListener('input', (e) => {
+    state.power = Number(e.target.value);
+    state.previewSliderPull = true;
+    refreshUI();
+  });
+
+  document.querySelectorAll('.mult-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const v = btn.dataset.mult;
+      lockMultiplier(v === 'auto' ? 'auto' : Number(v));
+    });
+  });
+
+  document.querySelectorAll('[data-cam]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-cam]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      view3d.setCameraPreset(btn.dataset.cam);
+    });
+  });
+
+  function toggleGlass(val) {
+    state.showGlass = typeof val === 'boolean' ? val : !state.showGlass;
+    refreshUI();
+  }
+  glassToggleBtn.addEventListener('click', () => toggleGlass());
+  document.getElementById('bangGlassBtn').addEventListener('click', () => {
+    if (!state.showGlass) toggleGlass(true);
+    view3d.bangGlass();
+  });
+  document.getElementById('repairGlassBtn').addEventListener('click', () => {
+    view3d.repairGlass();
+    updateGlassHealthUI(0);
+    showToast('🔧 已換上全新透明玻璃罩！', 'miss');
+  });
+  document.getElementById('clearBallsBtn').addEventListener('click', () => {
+    view3d.clearTrayMarbles();
+    showToast('🧹 已收拾散落地上的鋼珠！', 'miss');
+  });
+  document.getElementById('previewSsjBtn').addEventListener('click', () => {
+    state.ballKi = 100;
+    updateKiUI();
+    view3d.triggerSuperSaiyanMode(100);
+    SFX.superSaiyanAwaken(100);
+    showToast('⚡🔥 超級賽亞人覺醒！！全機台黃金爆氣！', 'win');
+  });
+  document.getElementById('chkGlass').addEventListener('change', (e) => toggleGlass(e.target.checked));
+  document.getElementById('chkHeatmap').addEventListener('change', (e) => { state.showHeatmap = e.target.checked; });
+  document.getElementById('chkOverlay').addEventListener('change', (e) => { state.showOverlay = e.target.checked; });
+  document.getElementById('chkSound').addEventListener('change', (e) => { SFX.setEnabled(e.target.checked); });
+  document.querySelectorAll('[data-ctrl]').forEach((b) => b.addEventListener('click', () => setControlMode(b.dataset.ctrl)));
+  document.getElementById('runSimBtn').addEventListener('click', runLiveSim);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      launchBall(state.power, false);
+    } else if (e.key === 'b' || e.key === 'B') {
+      insertMarbles(1);
+    } else if (e.key === 'ArrowLeft') {
+      state.power = Math.max(5, state.power - 5);
+      state.previewSliderPull = true;
+      refreshUI();
+    } else if (e.key === 'ArrowRight') {
+      state.power = Math.min(100, state.power + 5);
+      state.previewSliderPull = true;
+      refreshUI();
+    }
+  });
+
+  // Main 60Hz Fixed-Timestep Loop
+  let lastTs = 0;
+  let accum = 0;
+
+  function loop(ts) {
+    if (!lastTs) lastTs = ts;
+    const frameDt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    accum += frameDt;
+
+    while (accum >= P.PHYSICS.DT) {
+      accum -= P.PHYSICS.DT;
+
+      if (state.ball) {
+        const events = P.stepBall(state.ball);
+        const speed = Math.hypot(state.ball.vx, state.ball.vy);
+        SFX.setRollSpeed(speed);
+
+        if (events) {
+          for (const ev of events) {
+            if (ev.type === 'peg') {
+              view3d.flashPeg(ev.pegIdx);
+              state.ballNailCount++;
+              state.ballKi = Math.min(100, state.ballKi + 18);
+              updateKiUI();
+              view3d.spawnKiBurst(state.ball.x, state.ball.y, state.ballKi, state.ballKi >= 50 ? 10 : 6);
+              SFX.nailHit(ev.speed, P.PEGS[ev.pegIdx].redCap);
+              SFX.kiSpark(state.ballKi);
+            } else if (ev.type === 'kicker' || ev.type === 'wall') {
+              SFX.woodHit(ev.speed || 220);
+            } else if (ev.type === 'fin') {
+              SFX.finHit(ev.speed || 180);
+            } else if (ev.type === 'relaunch') {
+              SFX.setRollSpeed(0);
+              SFX.plungerRestClunk();
+              state.ball = null;
+              showToast('力道太輕爬不過頂！鋼珠滾回拉把，請拉大力一點', 'miss');
+              refreshUI();
+              break;
+            } else if (ev.type === 'slot') {
+              resolveRound(ev.slot);
+              break;
+            }
+          }
+        }
+      } else {
+        SFX.setRollSpeed(0);
+      }
+    }
+
+    view3d.syncAndRender(frameDt, {
+      ball: state.ball,
+      ballKi: state.ballKi,
+      bet: state.bet,
+      power: state.power,
+      previewSliderPull: state.previewSliderPull,
+      litLanes: state.litLanes,
+      showGlass: state.showGlass,
+      enableBloom: state.enableBloom,
+      showHeatmap: state.showHeatmap,
+      showOverlay: state.showOverlay,
+      curProbs: getProbsForPower(state.power),
+    });
+
+    requestAnimationFrame(loop);
+  }
+
+  initUI();
+  refreshUI();
+  setTimeout(() => view3d.spawnTrayPayoutMarbles(8), 300);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

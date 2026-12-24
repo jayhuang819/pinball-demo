@@ -1,0 +1,5 @@
+node_modules/
+three-bloom.js
+simulate.cjs
+.DS_Store
+Thumbs.db
