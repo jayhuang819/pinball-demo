@@ -451,5 +451,106 @@
         osc.stop(t0 + 0.36);
       });
     },
+
+    // Act 1: Bullet-time Slow Motion Bass Drop (time freezes!)
+    slowMoEnter() {
+      const ac = ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.65);
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+      osc.connect(g);
+      g.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.75);
+      playNoiseBurst(0.55, 'lowpass', 380, 1.2, 0.16, 0);
+    },
+
+    // Act 2: Rising Spirit Bomb (Genki Dama) Crystalline Energy Gathering Hum
+    spiritBombCharge() {
+      const ac = ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      [220, 330, 440].forEach((baseF, idx) => {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        const filt = ac.createBiquadFilter();
+        osc.type = idx === 0 ? 'sawtooth' : 'sine';
+        osc.frequency.setValueAtTime(baseF * 0.8, now);
+        osc.frequency.exponentialRampToValueAtTime(baseF * 2.4, now + 1.45);
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(600, now);
+        filt.frequency.exponentialRampToValueAtTime(3200, now + 1.45);
+        filt.Q.value = 2.4;
+        g.gain.setValueAtTime(0.002, now);
+        g.gain.linearRampToValueAtTime(0.09 / (idx + 1), now + 1.15);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 1.58);
+      });
+      // Sparkling inward Ki chimes
+      for (let i = 0; i < 7; i++) {
+        const d = i * 0.19;
+        playModal([1200 + i * 260, 2400 + i * 340], [0.09, 0.06], [0.055, 0.03], d);
+      }
+    },
+
+    // Act 3: Massive Wooden Playfield Crater Slam + Wood Cracking Impact!
+    craterSlam() {
+      const ac = ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(24, now + 0.42);
+      g.gain.setValueAtTime(0.36, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+      osc.connect(g);
+      g.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.50);
+      // Heavy wood splinter crunch + energy shockwave
+      playNoiseBurst(0.24, 'bandpass', 620, 1.4, 0.30, 0);
+      playNoiseBurst(0.18, 'bandpass', 1550, 1.8, 0.22, 0.02);
+      playModal([310, 740, 1480], [0.16, 0.11, 0.07], [0.18, 0.11, 0.06], 0);
+    },
+
+    // Act 4: Full-Power Top-Down Playfield Kamehameha Finisher Roar!
+    kameFinisherBeam() {
+      const ac = ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      [130, 260, 520].forEach((f, idx) => {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        const filt = ac.createBiquadFilter();
+        osc.type = idx < 2 ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(f * 1.4, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.65, now + 0.85);
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(2800, now);
+        filt.frequency.exponentialRampToValueAtTime(650, now + 0.85);
+        filt.Q.value = 1.6;
+        g.gain.setValueAtTime(0.16 / (idx + 1), now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.90);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.92);
+      });
+      playNoiseBurst(0.75, 'bandpass', 2100, 1.1, 0.24, 0);
+      playNoiseBurst(0.28, 'highpass', 3600, 1.2, 0.18, 0.02);
+    },
   };
 });

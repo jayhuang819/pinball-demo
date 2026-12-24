@@ -756,6 +756,81 @@
     return tex;
   }
 
+  // High-Res Procedural Wooden Playfield Impact Crater Texture (deep dark dent + splintered oak rim + cracks + scorch!)
+  function makeCraterTexture(maxAniso) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+    const cx = 256, cy = 256;
+
+    // 1. Deep recessed dark dent shadow gradient
+    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 220);
+    g.addColorStop(0.0, 'rgba(3, 6, 14, 0.98)');
+    g.addColorStop(0.32, 'rgba(15, 18, 28, 0.94)');
+    g.addColorStop(0.56, 'rgba(58, 34, 16, 0.88)');
+    g.addColorStop(0.74, 'rgba(146, 94, 42, 0.55)');
+    g.addColorStop(0.88, 'rgba(30, 20, 12, 0.22)');
+    g.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 220, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Jagged torn splintered oak shards around the crater rim
+    ctx.save();
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + (Math.sin(i * 7.3) * 0.14);
+      const rIn = 82 + (i % 3) * 14;
+      const rOut = 148 + (i % 4) * 22;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a - 0.09) * rIn, cy + Math.sin(a - 0.09) * rIn);
+      ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+      ctx.lineTo(cx + Math.cos(a + 0.09) * rIn, cy + Math.sin(a + 0.09) * rIn);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(218, 162, 92, 0.78)' : 'rgba(124, 68, 26, 0.82)';
+      ctx.fill();
+    }
+
+    // 3. Sharp dark radial wood fracture cracks radiating outward
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 14; i++) {
+      let ang = (i / 14) * Math.PI * 2 + Math.sin(i * 3.1) * 0.2;
+      let px = cx + Math.cos(ang) * 72;
+      let py = cy + Math.sin(ang) * 72;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      for (let s = 0; s < 5; s++) {
+        ang += Math.sin(i * 11 + s * 5) * 0.24;
+        px += Math.cos(ang) * 32;
+        py += Math.sin(ang) * 32;
+        ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = 'rgba(8, 10, 18, 0.90)';
+      ctx.lineWidth = 4.5 - (i % 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 224, 178, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // 4. Subtle cyan-gold Ki scorch glow right inside the crushed core
+    const eg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 92);
+    eg.addColorStop(0.0, 'rgba(125, 211, 252, 0.55)');
+    eg.addColorStop(0.5, 'rgba(56, 189, 248, 0.22)');
+    eg.addColorStop(1.0, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = maxAniso || 4;
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
   // Soft studio tabletop contact ambient occlusion shadow beneath cabinet & catch tray
   function makeTableAOTexture() {
     const c = document.createElement('canvas');
@@ -2306,6 +2381,285 @@
       }
     }
 
+    // ---- 11c. 4-ACT CINEMATIC WIN FINISHER: Slow-Mo -> Spirit Bomb Levitation (Glass Break!) -> Crater Slam -> Top-Down Kamehameha! ----
+    // A) Spirit Bomb (Genki Dama) hovering energy sphere around the levitating steel ball
+    const spiritBombGroup = new THREE.Group();
+    spiritBombGroup.visible = false;
+    const sbCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.96,
+    });
+    const sbCoreMesh = new THREE.Mesh(new THREE.SphereGeometry(0.28, 22, 16), sbCoreMat);
+    spiritBombGroup.add(sbCoreMesh);
+
+    const sbShellMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sbShellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), sbShellMat);
+    spiritBombGroup.add(sbShellMesh);
+
+    const sbHaloMat = new THREE.SpriteMaterial({
+      map: auraSpriteTex,
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sbHaloSprite = new THREE.Sprite(sbHaloMat);
+    sbHaloSprite.scale.set(1.55, 1.55, 1);
+    spiritBombGroup.add(sbHaloSprite);
+
+    const sbArcs = [];
+    for (let a = 0; a < 3; a++) {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(7 * 3);
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: a === 0 ? 0xffffff : 0x38bdf8,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+      });
+      const line = new THREE.Line(geo, mat);
+      spiritBombGroup.add(line);
+      sbArcs.push({ line, geo, pos });
+    }
+    boardGroup.add(spiritBombGroup);
+
+    // B) Inward-Spiraling Spirit Energy Stream Particles (Single GPU THREE.Points Draw Call!)
+    const SPIRIT_STREAM_N = isMobile ? 42 : 90;
+    const spiritStreamPos = new Float32Array(SPIRIT_STREAM_N * 3);
+    const spiritStreamData = [];
+    for (let i = 0; i < SPIRIT_STREAM_N; i++) {
+      spiritStreamPos[i * 3 + 1] = -999;
+      spiritStreamData.push({
+        angle: (i / SPIRIT_STREAM_N) * Math.PI * 2 + Math.random() * 0.5,
+        rad: 1.0 + Math.random() * 2.4,
+        yOff: (Math.random() - 0.5) * 1.4,
+        phase: Math.random(),
+        speed: 0.85 + Math.random() * 0.9,
+      });
+    }
+    const spiritStreamGeo = new THREE.BufferGeometry();
+    spiritStreamGeo.setAttribute('position', new THREE.BufferAttribute(spiritStreamPos, 3));
+    const spiritStreamMat = new THREE.PointsMaterial({
+      size: 0.24,
+      map: auraSpriteTex,
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const spiritStreamPoints = new THREE.Points(spiritStreamGeo, spiritStreamMat);
+    spiritStreamPoints.visible = false;
+    spiritStreamPoints.frustumCulled = false;
+    boardGroup.add(spiritStreamPoints);
+
+    // C) Persistent 3D Wooden Playfield Crater (stays carved on wood until next launch or repair!)
+    const craterGroup = new THREE.Group();
+    craterGroup.visible = false;
+    const craterTex = makeCraterTexture(maxAniso);
+    const craterDisc = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.76, 0.76),
+      new THREE.MeshBasicMaterial({
+        map: craterTex,
+        transparent: true,
+        opacity: 0.98,
+        depthWrite: false,
+      })
+    );
+    craterDisc.rotation.x = -Math.PI / 2;
+    craterDisc.position.y = 0.012;
+    craterGroup.add(craterDisc);
+
+    // 3D Raised Splintered Oak Rim Ring around the crater for tangible depth from oblique angles!
+    const rimTorusGeo = new THREE.TorusGeometry(0.185, 0.028, 7, 22);
+    rimTorusGeo.rotateX(Math.PI / 2);
+    {
+      const pAttr = rimTorusGeo.attributes.position;
+      for (let i = 0; i < pAttr.count; i++) {
+        const vx = pAttr.getX(i), vy = pAttr.getY(i), vz = pAttr.getZ(i);
+        const jitter = 1 + Math.sin(Math.atan2(vz, vx) * 7) * 0.14;
+        pAttr.setXYZ(i, vx * jitter, vy * (0.65 + (i % 3) * 0.28), vz * jitter);
+      }
+      pAttr.needsUpdate = true;
+      rimTorusGeo.computeVertexNormals();
+    }
+    const craterRimMesh = new THREE.Mesh(
+      rimTorusGeo,
+      new THREE.MeshStandardMaterial({ color: 0x7c461b, roughness: 0.88, metalness: 0.02 })
+    );
+    craterRimMesh.position.y = 0.016;
+    craterGroup.add(craterRimMesh);
+
+    const craterWaveMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const craterWaveMesh = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.30, 32), craterWaveMat);
+    craterWaveMesh.rotation.x = -Math.PI / 2;
+    craterWaveMesh.position.y = 0.024;
+    craterGroup.add(craterWaveMesh);
+    boardGroup.add(craterGroup);
+
+    // Flying wood splinter chunks burst on crater slam!
+    const splinterGeo = new THREE.BoxGeometry(0.055, 0.018, 0.024);
+    const splinterMat = new THREE.MeshStandardMaterial({ color: 0xb47236, roughness: 0.82 });
+    const splinters = [];
+    for (let i = 0; i < 14; i++) {
+      const sm = new THREE.Mesh(splinterGeo, splinterMat);
+      sm.visible = false;
+      boardGroup.add(sm);
+      splinters.push({ mesh: sm, active: false, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, life: 0 });
+    }
+
+    function spawnWoodSplinters(lx, lz) {
+      for (let i = 0; i < splinters.length; i++) {
+        const sp = splinters[i];
+        const ang = (i / splinters.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+        const spd = 1.2 + Math.random() * 2.4;
+        sp.active = true;
+        sp.life = 1.0;
+        sp.mesh.visible = true;
+        sp.mesh.position.set(lx, 0.06, lz);
+        sp.mesh.scale.setScalar(0.75 + Math.random() * 0.9);
+        sp.vx = Math.cos(ang) * spd;
+        sp.vy = 1.6 + Math.random() * 2.6;
+        sp.vz = Math.sin(ang) * spd;
+        sp.rx = (Math.random() - 0.5) * 16;
+        sp.ry = (Math.random() - 0.5) * 16;
+      }
+    }
+
+    // D) Top-Down Playfield Kamehameha Beam (blasts along +Z from upper playfield -> crater -> winning slot!)
+    const finisherBeamGroup = new THREE.Group();
+    finisherBeamGroup.visible = false;
+    const finChargeMat = new THREE.SpriteMaterial({
+      map: auraSpriteTex,
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const finChargeOrb = new THREE.Sprite(finChargeMat);
+    finisherBeamGroup.add(finChargeOrb);
+
+    const finBeamLen = 3.55;
+    const finOuterBeamMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const finOuterBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.25, finBeamLen, 16, 1, true),
+      finOuterBeamMat
+    );
+    finOuterBeam.rotation.x = Math.PI / 2;
+    finisherBeamGroup.add(finOuterBeam);
+
+    const finInnerBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.98,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const finInnerBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.075, 0.105, finBeamLen, 14, 1, true),
+      finInnerBeamMat
+    );
+    finInnerBeam.rotation.x = Math.PI / 2;
+    finisherBeamGroup.add(finInnerBeam);
+
+    const finBeamRings = [];
+    for (let r = 0; r < 3; r++) {
+      const rm = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.27, 20), rm);
+      finisherBeamGroup.add(ring);
+      finBeamRings.push({ mesh: ring, mat: rm, offset: r * 0.33 });
+    }
+    boardGroup.add(finisherBeamGroup);
+
+    // Finisher Timeline Controller
+    const finisher = {
+      active: false,
+      t: 0,
+      dur: 4.35,
+      slotIdx: 5,
+      startX: 0,
+      startZ: 0,
+      craterX: 0,
+      craterZ: 0,
+      targetZ: 0,
+      ballX: 0,
+      ballY: 0.1,
+      ballZ: 0,
+      startYaw: -0.3,
+      savedCam: null,
+      craterWaveT: 0,
+      flags: {},
+      onFinish: null,
+    };
+    const finTmpWorld = new THREE.Vector3();
+    const finCinePos = new THREE.Vector3();
+    const finCineLook = new THREE.Vector3();
+
+    function clearCrater() {
+      craterGroup.visible = false;
+      finisher.craterWaveT = 0;
+    }
+
+    function triggerWinFinisher(slotIdx, ballPxX, ballPxY, onFinish) {
+      const sIdx = Math.max(0, Math.min(B.NUM_SLOTS - 1, slotIdx));
+      const slotCenterPxX = B.LEFT_WALL + (sIdx + 0.5) * B.SLOT_W;
+      finisher.active = true;
+      finisher.t = 0;
+      finisher.slotIdx = sIdx;
+      finisher.startX = pxToX(typeof ballPxX === 'number' ? ballPxX : slotCenterPxX);
+      finisher.startZ = pxToZ(typeof ballPxY === 'number' ? ballPxY : B.FIN_TOP_Y - 26);
+      finisher.craterX = pxToX(slotCenterPxX);
+      // Carve crater on wide-open playfield right at the entrance mouth above the winning lane's divider fins!
+      finisher.craterZ = pxToZ(B.FIN_TOP_Y - 14);
+      finisher.targetZ = pxToZ(B.SENSOR_Y);
+      finisher.ballX = finisher.startX;
+      finisher.ballY = B.BALL_R * SCALE * 1.08;
+      finisher.ballZ = finisher.startZ;
+      finisher.startYaw = camState.yaw;
+      finisher.savedCam = { ...camGoal };
+      finisher.flags = { glassBroken: false, chargeAudio: false, slammed: false, beamFired: false };
+      finisher.onFinish = typeof onFinish === 'function' ? onFinish : null;
+
+      // Clear any previous crater & reset VFX
+      craterGroup.visible = false;
+      spiritBombGroup.visible = false;
+      spiritStreamPoints.visible = false;
+      finisherBeamGroup.visible = false;
+
+      if (root.PinballAudio) root.PinballAudio.slowMoEnter();
+    }
+
     // ---- 12. 3D HALVED HOI-POI CAPSULE CATCH TRAY (剖開的膠囊公司萬能膠囊接珠盤!) ----
     const TRAY_CX = -0.22;
     const TRAY_CY = -0.30;
@@ -2904,6 +3258,7 @@
       crackOrigins.length = 0;
       crackCtx.clearRect(0, 0, 1024, 1280);
       crackTex.needsUpdate = true;
+      clearCrater();
       if (root.PinballAudio) root.PinballAudio.glassRepair();
     }
 
@@ -3061,6 +3416,7 @@
     }
 
     function onDown(clientX, clientY, evt) {
+      if (finisher.active) return;
       pointerDownX = clientX;
       pointerDownY = clientY;
       pendingGlassHit = null;
@@ -3286,18 +3642,30 @@
         ballKiGroup.visible,
         ssjGroup.visible,
         fistGroup.visible,
+        spiritBombGroup.visible,
+        spiritStreamPoints.visible,
+        craterGroup.visible,
+        finisherBeamGroup.visible,
       ];
       kameChargeGroup.visible = true;
       kameBeamGroup.visible = true;
       ballKiGroup.visible = true;
       ssjGroup.visible = true;
       fistGroup.visible = true;
+      spiritBombGroup.visible = true;
+      spiritStreamPoints.visible = true;
+      craterGroup.visible = true;
+      finisherBeamGroup.visible = true;
       renderer.compile(scene, camera);
       kameChargeGroup.visible = prevVis[0];
       kameBeamGroup.visible = prevVis[1];
       ballKiGroup.visible = prevVis[2];
       ssjGroup.visible = prevVis[3];
       fistGroup.visible = prevVis[4];
+      spiritBombGroup.visible = prevVis[5];
+      spiritStreamPoints.visible = prevVis[6];
+      craterGroup.visible = prevVis[7];
+      finisherBeamGroup.visible = prevVis[8];
     })();
 
     // ---- Per-Frame Update Called by Game Loop ----
@@ -3311,8 +3679,10 @@
     function syncAndRender(dt, gameState) {
       const now = performance.now();
 
-      // 1. Camera smooth damping
-      applyCamera();
+      // 1. Camera smooth damping (or 4-Act Cinematic Finisher Camera!)
+      if (!finisher.active) {
+        applyCamera();
+      }
 
       // 2. Knob hover glow
       const knobGlow = isDraggingPlunger ? 0.55 : knobHovered ? 0.32 : 0.06 + 0.06 * Math.sin(now / 350);
@@ -3380,7 +3750,10 @@
       flapperPivot.rotation.y += (targetGateAngle - flapperPivot.rotation.y) * 0.25;
 
       // 6. Active Playfield Steel Ball + Grounded Contact Shadow + Always-Trackable Comet Trail!
-      if (gameState.ball) {
+      if (finisher.active) {
+        // Finisher choreography takes direct control of activeMarbleMesh in Step 13e below!
+        activeMarbleMesh.visible = true;
+      } else if (gameState.ball) {
         const b = gameState.ball;
         const bx = pxToX(b.x);
         const bz = pxToZ(b.y);
@@ -4111,6 +4484,324 @@
         }
       }
 
+      // 13e. 4-ACT CINEMATIC WIN FINISHER (Slow-Mo -> Glass Break & Spirit Bomb Upward Shot -> Crater Slam -> Top-Down Kamehameha!)
+      // Always animate flying wood splinters & crater shockwave even right after slam
+      for (let i = 0; i < splinters.length; i++) {
+        const sp = splinters[i];
+        if (!sp.active) continue;
+        sp.life -= dt * 1.45;
+        if (sp.life <= 0) {
+          sp.active = false;
+          sp.mesh.visible = false;
+        } else {
+          sp.vy -= 9.8 * dt;
+          sp.mesh.position.x += sp.vx * dt;
+          sp.mesh.position.y = Math.max(0.015, sp.mesh.position.y + sp.vy * dt);
+          sp.mesh.position.z += sp.vz * dt;
+          sp.mesh.rotation.x += sp.rx * dt;
+          sp.mesh.rotation.y += sp.ry * dt;
+        }
+      }
+      if (finisher.craterWaveT > 0) {
+        finisher.craterWaveT = Math.max(0, finisher.craterWaveT - dt * 2.1);
+        const wp = 1 - finisher.craterWaveT;
+        const ws = 0.7 + wp * 3.8;
+        craterWaveMesh.scale.set(ws, ws, 1);
+        craterWaveMat.opacity = finisher.craterWaveT * 0.92;
+      } else {
+        craterWaveMat.opacity = 0;
+      }
+
+      if (finisher.active) {
+        finisher.t += dt;
+        const ft = finisher.t;
+        const baseBallY = B.BALL_R * SCALE * 1.08;
+
+        if (ft < 0.80) {
+          // ACT 1: Slow-Motion Bullet-Time + Rotating Zoom-In on the winning lane!
+          const u = ft / 0.80;
+          const ease = 1 - Math.pow(1 - u, 3);
+          finisher.ballX = finisher.startX + (finisher.craterX - finisher.startX) * ease;
+          finisher.ballY = baseBallY;
+          finisher.ballZ = finisher.startZ + (finisher.craterZ - finisher.startZ) * ease;
+
+          boardGroup.updateMatrixWorld();
+          finTmpWorld.set(finisher.ballX, finisher.ballY, finisher.ballZ);
+          boardGroup.localToWorld(finTmpWorld);
+
+          const yaw = finisher.startYaw + 0.70 * ease;
+          const pitch = 0.62 - 0.14 * ease;
+          const dist = 10.5 - 5.9 * ease;
+          finCinePos.set(
+            finTmpWorld.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+            finTmpWorld.y + Math.sin(pitch) * dist,
+            finTmpWorld.z + Math.cos(yaw) * Math.cos(pitch) * dist
+          );
+          finCineLook.copy(finTmpWorld);
+          camera.position.lerp(finCinePos, 0.20);
+          camera.lookAt(finCineLook);
+
+          // Subtle azure Ki buildup on ball
+          activeMarbleMesh.material.emissive.setHex(0x38bdf8);
+          activeMarbleMesh.material.emissiveIntensity = 0.35 + u * 0.65;
+          dynamicPlayLight.color.setHex(0x38bdf8);
+          dynamicPlayLight.intensity = 1.2 + u * 1.8;
+          dynamicPlayLight.position.set(finisher.ballX, 0.7, finisher.ballZ);
+        } else if (ft < 2.35) {
+          // ACT 2: Steel Ball Smashes Through Glass & Levitates -> Top-Down Flips to LOW-ANGLE UPWARD SHOT -> Spirit Bomb Gathering!
+          const u = (ft - 0.80) / 1.55;
+          const easeRise = 1 - Math.pow(1 - u, 2.6);
+          finisher.ballX = finisher.craterX;
+          finisher.ballY = baseBallY + easeRise * 1.82;
+          finisher.ballZ = finisher.craterZ;
+
+          if (!finisher.flags.chargeAudio) {
+            finisher.flags.chargeAudio = true;
+            if (root.PinballAudio) root.PinballAudio.spiritBombCharge();
+          }
+          // Right as steel ball punches through glass sheet (y ~ 0.31) -> SMASH GLASS!
+          if (!finisher.flags.glassBroken && finisher.ballY >= 0.30) {
+            finisher.flags.glassBroken = true;
+            if (glassGroup.visible) {
+              glassBangCount = Math.max(glassBangCount + 2, 5);
+              drawGlassCrackAt(finisher.ballX, finisher.ballZ, Math.max(6, glassBangCount));
+              spawnGlassShards(finisher.ballX, finisher.ballZ, isMobile ? 7 : 14);
+              if (root.PinballAudio) root.PinballAudio.glassCrack(true);
+              if (cb.onGlassBang) cb.onGlassBang(glassBangCount, finisher.ballX);
+            }
+            shakeState.time = 0.25;
+            shakeState.strength = 0.75;
+          }
+
+          // Grow towering glowing Spirit Bomb around & above the levitating steel ball!
+          spiritBombGroup.visible = true;
+          const sbScale = 0.14 + Math.pow(u, 0.82) * 1.22;
+          const sbPulse = 1 + Math.sin(now * 0.042) * 0.07;
+          spiritBombGroup.position.set(finisher.ballX, finisher.ballY + 0.36 * sbScale, finisher.ballZ);
+          spiritBombGroup.scale.setScalar(sbScale * sbPulse);
+          sbShellMesh.rotation.y += dt * 4.5;
+          sbShellMesh.rotation.x += dt * 2.2;
+          sbCoreMat.color.setHex(u > 0.85 ? 0xffffff : 0xe0f2fe);
+
+          for (let a = 0; a < sbArcs.length; a++) {
+            const arc = sbArcs[a];
+            const baseA = now * 0.018 + (a * Math.PI * 2) / 3;
+            for (let k = 0; k < 7; k++) {
+              const ang = baseA + k * 0.65;
+              const rad = 0.44 + (Math.random() - 0.5) * 0.14;
+              arc.pos[k * 3] = Math.cos(ang) * rad;
+              arc.pos[k * 3 + 1] = Math.sin(ang * 1.6) * 0.36;
+              arc.pos[k * 3 + 2] = Math.sin(ang) * rad;
+            }
+            arc.geo.attributes.position.needsUpdate = true;
+          }
+
+          // Stream Spirit Energy particles from all across the playfield inward into the Spirit Bomb!
+          spiritStreamPoints.visible = true;
+          const sbY = finisher.ballY + 0.36 * sbScale;
+          for (let i = 0; i < SPIRIT_STREAM_N; i++) {
+            const sd = spiritStreamData[i];
+            sd.phase = (sd.phase + dt * sd.speed) % 1;
+            const remain = 1 - sd.phase;
+            const r = sd.rad * remain * remain;
+            const ang = sd.angle + sd.phase * 3.4;
+            spiritStreamPos[i * 3] = finisher.ballX + Math.cos(ang) * r;
+            spiritStreamPos[i * 3 + 1] = sbY + (sd.yOff - sbY * 0.65) * remain;
+            spiritStreamPos[i * 3 + 2] = finisher.ballZ + Math.sin(ang) * r;
+          }
+          spiritStreamGeo.attributes.position.needsUpdate = true;
+
+          // Dramatic Camera Flip: Swoop DOWN low right near the front deck -> steeply LOOKING UP at levitating steel ball & Spirit Bomb!
+          boardGroup.updateMatrixWorld();
+          finTmpWorld.set(finisher.ballX, finisher.ballY, finisher.ballZ);
+          boardGroup.localToWorld(finTmpWorld);
+
+          const flipEase = Math.min(1, Math.pow(u * 1.35, 1.15));
+          const yaw = finisher.startYaw + 0.70 + 1.55 * (1 - Math.pow(1 - u, 2));
+          // Vertical offset sweeps decisively from +2.10 (looking down) -> -1.55 (steep heroic UPWARD shot from below!)
+          const camYOff = 2.10 - 3.65 * flipEase;
+          const camRad = 4.0 - 0.50 * u;
+          finCinePos.set(
+            finTmpWorld.x + Math.sin(yaw) * camRad,
+            Math.max(0.42, finTmpWorld.y + camYOff),
+            finTmpWorld.z + Math.cos(yaw) * camRad
+          );
+          finCineLook.set(finTmpWorld.x, finTmpWorld.y + 0.42 * sbScale, finTmpWorld.z);
+          camera.position.lerp(finCinePos, 0.24);
+          camera.lookAt(finCineLook);
+
+          dynamicPlayLight.color.setHex(0x38bdf8);
+          dynamicPlayLight.intensity = 2.6 + u * 2.2;
+          dynamicPlayLight.position.set(finisher.ballX, finisher.ballY + 0.4, finisher.ballZ);
+        } else if (ft < 3.00) {
+          // ACT 3: Flash Apex Freeze -> Supersonic Ground Slam -> CARVE WOODEN PLAYFIELD CRATER!
+          spiritStreamPoints.visible = false;
+          if (ft < 2.47) {
+            // Brief dramatic flash-white apex pause
+            finisher.ballY = baseBallY + 1.82;
+            spiritBombGroup.visible = true;
+            spiritBombGroup.scale.setScalar(1.42);
+            sbShellMat.color.setHex(0xffffff);
+          } else if (ft < 2.66) {
+            // Supersonic vertical slam straight down onto the wooden board!
+            const dU = (ft - 2.47) / 0.19;
+            const dropEase = dU * dU * dU;
+            finisher.ballY = baseBallY + 1.82 * (1 - dropEase) - 0.03 * dropEase;
+            spiritBombGroup.visible = true;
+            spiritBombGroup.position.set(finisher.ballX, finisher.ballY + 0.25 * (1 - dropEase), finisher.ballZ);
+            spiritBombGroup.scale.setScalar(1.35 * (1 - dropEase * 0.45));
+            sbShellMat.color.setHex(0x38bdf8);
+          } else {
+            // Impacted! Carve persistent 3D wooden crater & shake the entire cabinet!
+            finisher.ballY = baseBallY - 0.035; // Sits visibly embedded inside the smashed wooden dent!
+            spiritBombGroup.visible = false;
+            if (!finisher.flags.slammed) {
+              finisher.flags.slammed = true;
+              craterGroup.visible = true;
+              craterGroup.position.set(finisher.craterX, 0, finisher.craterZ);
+              finisher.craterWaveT = 1.0;
+              spawnWoodSplinters(finisher.craterX, finisher.craterZ);
+              shakeState.time = 0.52;
+              shakeState.strength = 1.65;
+              if (root.PinballAudio) root.PinballAudio.craterSlam();
+              // Jolt all steel balls in capsule & on floor from the massive slam!
+              for (const tb of trayBalls) {
+                tb.vy += 1.0 + Math.random() * 1.1;
+                tb.vx += (Math.random() - 0.5) * 1.4;
+              }
+            }
+          }
+
+          // Camera swiftly whips back UP into a dramatic high diagonal view seeing BOTH crater & target winning slot!
+          boardGroup.updateMatrixWorld();
+          finTmpWorld.set(finisher.craterX, 0.08, (finisher.craterZ + finisher.targetZ) * 0.5);
+          boardGroup.localToWorld(finTmpWorld);
+          const chaseYaw = finisher.craterX > 0 ? -0.35 : 0.35;
+          finCinePos.set(
+            finTmpWorld.x + Math.sin(chaseYaw) * 3.8,
+            finTmpWorld.y + 4.1,
+            finTmpWorld.z + 3.8
+          );
+          finCineLook.copy(finTmpWorld);
+          camera.position.lerp(finCinePos, 0.16);
+          camera.lookAt(finCineLook);
+        } else if (ft < finisher.dur) {
+          // ACT 4: Top-Down Playfield KAMEHAMEHA BLAST drives steel ball straight out of crater INTO the winning slot!
+          const u4 = (ft - 3.00) / (finisher.dur - 3.00);
+          finisherBeamGroup.visible = true;
+          const beamOriginZ = finisher.craterZ - 2.55;
+          const beamEndZ = finisher.targetZ + 0.18;
+          const actualLen = Math.max(1.2, beamEndZ - beamOriginZ);
+          const midZ = (beamOriginZ + beamEndZ) * 0.5;
+
+          finChargeOrb.position.set(finisher.craterX, 0.22, beamOriginZ);
+
+          if (ft < 3.22) {
+            // Brief upper-playfield Kamehameha charge flare!
+            const cu = (ft - 3.00) / 0.22;
+            const cs = 0.45 + cu * 1.25;
+            finChargeOrb.scale.set(cs, cs, 1);
+            finOuterBeam.visible = false;
+            finInnerBeam.visible = false;
+            for (const r of finBeamRings) r.mesh.visible = false;
+            finisher.ballX = finisher.craterX;
+            finisher.ballY = baseBallY - 0.035;
+            finisher.ballZ = finisher.craterZ;
+          } else {
+            // FIRE TOP-DOWN KAMEHAMEHA STRAIGHT DOWN THE PLAYFIELD INTO THE WINNING SLOT!!
+            if (!finisher.flags.beamFired) {
+              finisher.flags.beamFired = true;
+              if (root.PinballAudio) root.PinballAudio.kameFinisherBeam();
+              shakeState.time = 0.45;
+              shakeState.strength = 1.25;
+            }
+            const bu = (ft - 3.22) / (finisher.dur - 3.22); // 0..1
+            const beamFade = bu > 0.72 ? (1 - bu) / 0.28 : 1.0;
+            const pulseB = 0.88 + Math.sin(now * 0.065) * 0.16;
+
+            finChargeOrb.scale.set(1.5 * beamFade * pulseB, 1.5 * beamFade * pulseB, 1);
+            finOuterBeam.visible = true;
+            finInnerBeam.visible = true;
+            finOuterBeam.position.set(finisher.craterX, 0.18, midZ);
+            finInnerBeam.position.set(finisher.craterX, 0.18, midZ);
+            finOuterBeam.scale.set(1.15 * pulseB * beamFade, actualLen / finBeamLen, 1.15 * pulseB * beamFade);
+            finInnerBeam.scale.set(1.0 * pulseB * beamFade, actualLen / finBeamLen, 1.0 * pulseB * beamFade);
+            finOuterBeamMat.opacity = 0.84 * beamFade;
+            finInnerBeamMat.opacity = 0.98 * beamFade;
+
+            for (const r of finBeamRings) {
+              r.mesh.visible = true;
+              const rp = ((bu * 2.8) + r.offset) % 1;
+              r.mesh.position.set(finisher.craterX, 0.18, beamOriginZ + rp * actualLen);
+              const rs = 0.8 + rp * 1.4;
+              r.mesh.scale.set(rs, rs, 1);
+              r.mat.opacity = (1 - rp) * beamFade * 0.92;
+            }
+
+            // Blast steel ball out of wooden crater straight down into target winning slot!
+            const ballProg = Math.min(1, Math.pow(bu / 0.65, 1.35));
+            finisher.ballX = finisher.craterX;
+            finisher.ballY = baseBallY + Math.sin(ballProg * Math.PI) * 0.06;
+            finisher.ballZ = finisher.craterZ + (finisher.targetZ - finisher.craterZ) * ballProg;
+
+            if (bu < 0.72 && Math.random() < 0.55) {
+              spawnKiBurst(
+                (finisher.ballX / SCALE) + B.WIDTH / 2,
+                (finisher.ballZ / SCALE) + B.HEIGHT / 2,
+                85,
+                2
+              );
+            }
+
+            dynamicPlayLight.color.setHex(0x38bdf8);
+            dynamicPlayLight.intensity = 4.2 * beamFade;
+            dynamicPlayLight.position.set(finisher.craterX, 0.75, finisher.ballZ);
+          }
+
+          // Smoothly track down into the slot, then begin pulling back toward player's saved view
+          boardGroup.updateMatrixWorld();
+          finTmpWorld.set(finisher.craterX, 0.10, finisher.ballZ);
+          boardGroup.localToWorld(finTmpWorld);
+          if (u4 > 0.72 && finisher.savedCam) {
+            Object.assign(camGoal, finisher.savedCam);
+            applyCamera();
+          } else {
+            const chaseYaw = finisher.craterX > 0 ? -0.30 : 0.30;
+            finCinePos.set(
+              finTmpWorld.x + Math.sin(chaseYaw) * 4.2,
+              finTmpWorld.y + 4.3,
+              finTmpWorld.z + 4.2
+            );
+            camera.position.lerp(finCinePos, 0.14);
+            camera.lookAt(finTmpWorld);
+          }
+        } else {
+          // FINISHER COMPLETE -> restore camera cleanly & hand off to resolveRound(slotIdx)!
+          finisher.active = false;
+          spiritBombGroup.visible = false;
+          spiritStreamPoints.visible = false;
+          finisherBeamGroup.visible = false;
+          activeMarbleMesh.material.emissiveIntensity = 0;
+          activeBallShadow.scale.setScalar(1);
+          if (finisher.savedCam) Object.assign(camGoal, finisher.savedCam);
+          const doneCb = finisher.onFinish;
+          const doneSlot = finisher.slotIdx;
+          finisher.onFinish = null;
+          if (doneCb) doneCb(doneSlot);
+        }
+
+        // Sync steel ball mesh + shadow during active finisher!
+        if (finisher.active) {
+          activeMarbleMesh.visible = true;
+          activeMarbleMesh.position.set(finisher.ballX, finisher.ballY, finisher.ballZ);
+          activeMarbleMesh.rotation.x += dt * 16;
+          activeBallShadow.visible = true;
+          const hScale = Math.max(0.35, 1 - finisher.ballY * 0.35);
+          activeBallShadow.position.set(finisher.ballX + 0.02, 0.009, finisher.ballZ + 0.025);
+          activeBallShadow.scale.setScalar(hScale);
+        }
+      }
+
       // Direct hardware-MSAA ACESFilmic render -> ZERO jaggies, rich deep contrast, silky 60 FPS!
       renderer.render(scene, camera);
     }
@@ -4152,6 +4843,9 @@
       triggerKamehamehaBeam,
       spawnKiBurst,
       triggerSuperSaiyanMode,
+      triggerWinFinisher,
+      clearCrater,
+      isFinisherActive: () => finisher.active,
       bangGlass,
       repairGlass,
       getGlassBangCount: () => glassBangCount,

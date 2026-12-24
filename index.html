@@ -474,8 +474,9 @@
       </div>
       <div class="btn-row" style="margin-bottom:6px;">
         <button class="btn danger" id="bangGlassBtn" title="也可以直接用滑鼠點擊 3D 機台的玻璃罩！">✊ 敲機台玻璃發洩</button>
-        <button class="btn" id="repairGlassBtn">🔧 換新玻璃</button>
+        <button class="btn" id="repairGlassBtn">🔧 修復玻璃/木板</button>
         <button class="btn" id="clearBallsBtn" title="清掃滿出膠囊散落在地上的鋼珠">🧹 收拾散落珠</button>
+        <button class="btn primary" id="previewFinisherBtn" title="預覽進亮燈洞時的四幕元氣彈＋砸凹木板＋由上而下龜派氣功必殺演出！">🌀 元氣彈必殺預覽</button>
         <button class="btn warn" id="previewSsjBtn" title="預覽集氣中獎時的超級賽亞人全機台爆氣！">⚡ 超賽爆氣預覽</button>
         <span class="badge green" id="glassHealthBadge" style="align-self:center;">玻璃：完好 (0下)</span>
       </div>
@@ -1140,6 +1141,8 @@
     state.previewSliderPull = false;
     state.ballKi = 0;
     state.ballNailCount = 0;
+    state.finisherTriggered = false;
+    view3d.clearCrater();
     updateKiUI();
     view3d.clearTrail();
 
@@ -1354,11 +1357,24 @@
   document.getElementById('repairGlassBtn').addEventListener('click', () => {
     view3d.repairGlass();
     updateGlassHealthUI(0);
-    showToast('🔧 已換上全新透明玻璃罩！', 'miss');
+    showToast('🔧 已修復透明玻璃罩與木板凹槽！', 'miss');
   });
   document.getElementById('clearBallsBtn').addEventListener('click', () => {
     view3d.clearTrayMarbles();
     showToast('🧹 已收拾散落地上的鋼珠！', 'miss');
+  });
+  document.getElementById('previewFinisherBtn').addEventListener('click', () => {
+    if (view3d.isFinisherActive() || state.ball) return;
+    const demoSlot = state.litLanes.length > 0 ? state.litLanes[0] : 5;
+    if (state.litLanes.length === 0) state.litLanes = [demoSlot];
+    showToast('🌀 激熱確定！！元氣彈集氣 → 砸出凹槽 → 龜派氣功轟進洞！', 'win');
+    view3d.triggerWinFinisher(demoSlot, null, null, () => {
+      state.ballKi = 100;
+      updateKiUI();
+      view3d.triggerSuperSaiyanMode(100);
+      SFX.superSaiyanAwaken(100);
+      showToast('⚡🔥 元氣彈龜派氣功必殺進洞！！超級賽亞人覺醒！', 'win');
+    });
   });
   document.getElementById('previewSsjBtn').addEventListener('click', () => {
     state.ballKi = 100;
@@ -1404,10 +1420,36 @@
     while (accum >= P.PHYSICS.DT) {
       accum -= P.PHYSICS.DT;
 
-      if (state.ball) {
+      if (state.ball && !view3d.isFinisherActive()) {
         const events = P.stepBall(state.ball);
         const speed = Math.hypot(state.ball.vx, state.ball.vy);
         SFX.setRollSpeed(speed);
+
+        // Trigger 4-Act Cinematic Spirit Bomb + Crater + Top-Down Kamehameha Finisher
+        // right as the steel ball drops into a LIT WINNING SLOT (skip during 10-shot autoQueue)!
+        if (
+          state.ball &&
+          state.ball.hasExitedLaunch &&
+          !state.finisherTriggered &&
+          state.autoQueue <= 0 &&
+          state.ball.y >= B.FIN_TOP_Y + 14 &&
+          state.ball.y <= B.SENSOR_Y - 12 &&
+          state.ball.vy > 0
+        ) {
+          const candSlot = Math.max(
+            0,
+            Math.min(B.NUM_SLOTS - 1, Math.floor((state.ball.x - B.LEFT_WALL) / B.SLOT_W))
+          );
+          if (state.litLanes.includes(candSlot)) {
+            state.finisherTriggered = true;
+            SFX.setRollSpeed(0);
+            showToast(`🌀 激熱必中！！第 ${candSlot + 1} 號洞元氣彈必殺發動！！`, 'win');
+            view3d.triggerWinFinisher(candSlot, state.ball.x, state.ball.y, (doneSlot) => {
+              resolveRound(doneSlot);
+            });
+            break;
+          }
+        }
 
         if (events) {
           for (const ev of events) {
