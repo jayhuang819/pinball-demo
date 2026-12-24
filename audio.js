@@ -10,32 +10,87 @@
 
   let ctx = null;
   let enabled = true;
+  let unlocked = false;
   let noiseBuf = null;
+  let whiteNoiseBuf = null;
   let rollNode = null;
   let rollGain = null;
   let rollFilter = null;
 
+  function buildNoiseBuffers(ac) {
+    if (noiseBuf && whiteNoiseBuf) return;
+    const len = Math.floor(ac.sampleRate * 2.0);
+    // Pinkish noise buffer for wood/rolling rumble
+    noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      data[i] = (b0 + b1 + b2 + w * 0.18) * 1.6;
+    }
+    // Crisp pure white noise buffer for glass shatter & plasma Kamehameha roar!
+    whiteNoiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+    const wData = whiteNoiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      wData[i] = Math.random() * 2 - 1;
+    }
+  }
+
+  // Mobile iOS Safari & Android Chrome Web Audio unlock (must run synchronously inside first touch/click!)
+  function unlockAudio() {
+    if (!enabled) return;
+    try {
+      // iOS 17+ Safari AudioSession API: allows game audio even if hardware silent switch is toggled!
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch (e) {}
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!ctx) {
+      ctx = new AC();
+      buildNoiseBuffers(ctx);
+      initRollLoop();
+    }
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      ctx.resume().catch(() => {});
+    }
+    if (!unlocked) {
+      try {
+        // Play a 1-sample silent buffer inside the gesture to permanently unlock iOS WebKit audio!
+        const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+        unlocked = true;
+      } catch (e) {}
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'keydown'].forEach((evtName) => {
+      window.addEventListener(evtName, unlockAudio, { capture: true, passive: true });
+    });
+  }
+
   function ensure() {
     if (!enabled) return null;
+    // Avoid creating a locked/suspended AudioContext on iOS before the very first user gesture!
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      ctx = new AC();
-      // Pre-generate 1.5s white/pinkish noise buffer for realistic physical transients & rolling
-      const len = Math.floor(ctx.sampleRate * 1.5);
-      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = noiseBuf.getChannelData(0);
-      let b0 = 0, b1 = 0, b2 = 0;
-      for (let i = 0; i < len; i++) {
-        const w = Math.random() * 2 - 1;
-        b0 = 0.997 * b0 + w * 0.029;
-        b1 = 0.985 * b1 + w * 0.032;
-        b2 = 0.950 * b2 + w * 0.048;
-        data[i] = (b0 + b1 + b2 + w * 0.18) * 1.6;
+      if (!unlocked && /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '')) {
+        return null;
       }
+      ctx = new AC();
+      buildNoiseBuffers(ctx);
       initRollLoop();
     }
-    if (ctx.state === 'suspended') {
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
       ctx.resume().catch(() => {});
     }
     return ctx;
@@ -311,16 +366,66 @@
       playNoiseBurst(0.11, 'bandpass', 1900, 3.0, 0.09, 0.04);
     },
 
-    // Sharp brittle glass fracture CRACK sound when banging cracks the glass!
+    // Authentic Realistic Glass Shatter & Scattering Shard Tinkle (zero weird laser beeps!)
     glassCrack(heavy) {
       const ac = ensure();
-      if (!ac) return;
-      const count = heavy ? 6 : 3;
-      for (let i = 0; i < count; i++) {
-        const d = i * (0.016 + Math.random() * 0.022);
-        const f = 3200 + Math.random() * 3800;
-        playNoiseBurst(0.024, 'highpass', f, 1.5, heavy ? 0.22 : 0.15, d);
-        playModal([f * 0.9, f * 1.45], [0.038, 0.022], [0.075, 0.045], d);
+      if (!ac || !whiteNoiseBuf) return;
+      const now = ac.currentTime;
+
+      // 1. Razor-sharp brittle glass SNAP crack transient (white noise burst, highpass + mid crunch)
+      const snapSrc = ac.createBufferSource();
+      snapSrc.buffer = whiteNoiseBuf;
+      const snapHp = ac.createBiquadFilter();
+      snapHp.type = 'highpass';
+      snapHp.frequency.setValueAtTime(1900, now);
+      const snapG = ac.createGain();
+      snapG.gain.setValueAtTime(heavy ? 0.42 : 0.28, now);
+      snapG.gain.exponentialRampToValueAtTime(0.0001, now + (heavy ? 0.085 : 0.048));
+      snapSrc.connect(snapHp);
+      snapHp.connect(snapG);
+      snapG.connect(ac.destination);
+      snapSrc.start(now, Math.random() * 0.5, 0.11);
+
+      // 2. Dry brittle spiderweb fissure crackle (staggered ultra-short noise ticks)
+      const crackTicks = heavy ? 5 : 3;
+      for (let c = 0; c < crackTicks; c++) {
+        const tC = now + 0.008 + c * (0.012 + Math.random() * 0.015);
+        const s = ac.createBufferSource();
+        s.buffer = whiteNoiseBuf;
+        const bp = ac.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 3200 + Math.random() * 3400;
+        bp.Q.value = 3.2;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(heavy ? 0.26 : 0.18, tC);
+        g.gain.exponentialRampToValueAtTime(0.0001, tC + 0.018);
+        s.connect(bp);
+        bp.connect(g);
+        g.connect(ac.destination);
+        s.start(tC, Math.random() * 0.8, 0.024);
+      }
+
+      // 3. Cascading crystalline glass shards hitting wood & scattering (high-Q resonant filtered noise chimes!)
+      const shardCount = heavy ? 16 : 6;
+      for (let i = 0; i < shardCount; i++) {
+        const d = 0.025 + Math.pow(i / shardCount, 1.35) * (heavy ? 0.42 : 0.16) + Math.random() * 0.03;
+        const tS = now + d;
+        const freq = 3600 + Math.random() * 5800; // Realistic glass shard ring spectrum (3.6k–9.4k Hz)
+        const s = ac.createBufferSource();
+        s.buffer = whiteNoiseBuf;
+        const ring = ac.createBiquadFilter();
+        ring.type = 'bandpass';
+        ring.frequency.value = freq;
+        ring.Q.value = 28 + Math.random() * 24; // Ultra-narrow glass resonance (sounds like real tinkling glass!)
+        const g = ac.createGain();
+        const peak = (heavy ? 0.24 : 0.16) * (1 - (i / shardCount) * 0.55);
+        g.gain.setValueAtTime(0.0001, tS);
+        g.gain.linearRampToValueAtTime(peak, tS + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0001, tS + 0.032 + Math.random() * 0.045);
+        s.connect(ring);
+        ring.connect(g);
+        g.connect(ac.destination);
+        s.start(tS, Math.random() * 0.8, 0.09);
       }
     },
 
@@ -329,55 +434,98 @@
       playModal([660, 990, 1320], [0.10, 0.12, 0.18], [0.07, 0.08, 0.07]);
     },
 
-    // ---- Dragon Ball Z Audio Effects: Kamehameha Charge, Beam Blast, Ki Nail Spark, Super Saiyan Awakening ----
+    // ---- Dragon Ball Z Audio Effects: Authentic Kamehameha Shimmer Charge, Plasma Roar, Ki Spark, Super Saiyan ----
     kameChargeTick(powerPct) {
       const ac = ensure();
       if (!ac) return;
       const now = ac.currentTime;
       const p = Math.max(0.05, Math.min(1, powerPct / 100));
-      const osc = ac.createOscillator();
-      const g = ac.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(240 + p * 620, now);
-      osc.frequency.exponentialRampToValueAtTime(320 + p * 780, now + 0.07);
-      g.gain.setValueAtTime(0.03 + p * 0.06, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-      osc.connect(g);
-      g.connect(ac.destination);
-      osc.start(now);
-      osc.stop(now + 0.09);
-    },
-
-    kameBlast(powerPct) {
-      const ac = ensure();
-      if (!ac) return;
-      const now = ac.currentTime;
-      const p = Math.max(0.2, Math.min(1, powerPct / 100));
-
-      // 1. Iconic blue energy beam harmonic sweep ("HA───!!")
-      [180, 360, 540, 880].forEach((baseF, idx) => {
+      // Classic DBZ crystalline energy shimmer pulse
+      const base = 520 + p * 540;
+      [base, base * 1.018].forEach((f) => {
         const osc = ac.createOscillator();
         const g = ac.createGain();
-        osc.type = idx % 2 === 0 ? 'sawtooth' : 'triangle';
-        osc.frequency.setValueAtTime(baseF * (1.2 + p * 0.6), now);
-        osc.frequency.exponentialRampToValueAtTime(baseF * 0.72, now + 0.42);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.linearRampToValueAtTime(f * 1.12, now + 0.075);
+        g.gain.setValueAtTime(0.025 + p * 0.035, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      });
+    },
+
+    // Launch-lane Kamehameha blast (authentic roaring plasma jet + explosive punch, zero slide-whistle drop!)
+    kameBlast(powerPct) {
+      const ac = ensure();
+      if (!ac || !whiteNoiseBuf) return;
+      const now = ac.currentTime;
+      const p = Math.max(0.25, Math.min(1, powerPct / 100));
+      const dur = 0.55 + p * 0.25;
+
+      // 1. Explosive ignition sub-punch ("HAAA!")
+      const sub = ac.createOscillator();
+      const subG = ac.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(155, now);
+      sub.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+      subG.gain.setValueAtTime(0.26 * p, now);
+      subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      sub.connect(subG);
+      subG.connect(ac.destination);
+      sub.start(now);
+      sub.stop(now + 0.28);
+
+      // 2. Steady roaring plasma jet noise with 22Hz anime Ki flutter
+      const jet = ac.createBufferSource();
+      jet.buffer = whiteNoiseBuf;
+      jet.loop = true;
+      const jetBp = ac.createBiquadFilter();
+      jetBp.type = 'bandpass';
+      jetBp.frequency.setValueAtTime(1450 + p * 700, now);
+      jetBp.Q.value = 0.85;
+      const jetG = ac.createGain();
+      jetG.gain.setValueAtTime(0.001, now);
+      jetG.gain.linearRampToValueAtTime(0.24 * p, now + 0.03);
+      jetG.gain.setValueAtTime(0.20 * p, now + dur * 0.65);
+      jetG.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      const lfo = ac.createOscillator();
+      const lfoG = ac.createGain();
+      lfo.frequency.value = 24;
+      lfoG.gain.value = 0.05 * p;
+      lfo.connect(lfoG);
+      lfoG.connect(jetG.gain);
+      lfo.start(now);
+      lfo.stop(now + dur + 0.02);
+
+      jet.connect(jetBp);
+      jetBp.connect(jetG);
+      jetG.connect(ac.destination);
+      jet.start(now);
+      jet.stop(now + dur + 0.02);
+
+      // 3. Steady high-energy harmonic beam core (NO downward pitch whistle!)
+      [146.8, 220, 443].forEach((f, idx) => {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
         const filt = ac.createBiquadFilter();
+        osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(f, now);
         filt.type = 'bandpass';
-        filt.frequency.setValueAtTime(1400 + p * 1200, now);
-        filt.frequency.exponentialRampToValueAtTime(520, now + 0.42);
-        filt.Q.value = 1.6;
-        g.gain.setValueAtTime((0.09 / (idx + 1)) * p, now);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+        filt.frequency.value = 950 + idx * 550;
+        filt.Q.value = 2.0;
+        g.gain.setValueAtTime((0.085 / (idx + 1)) * p, now);
+        g.gain.setValueAtTime((0.075 / (idx + 1)) * p, now + dur * 0.65);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
         osc.connect(filt);
         filt.connect(g);
         g.connect(ac.destination);
         osc.start(now);
-        osc.stop(now + 0.46);
+        osc.stop(now + dur + 0.02);
       });
-
-      // 2. Plasma beam whoosh burst
-      playNoiseBurst(0.38, 'bandpass', 1800 + p * 900, 1.2, 0.16 * p, 0);
-      playNoiseBurst(0.14, 'highpass', 3200, 1.0, 0.12 * p, 0.02);
     },
 
     // Electric Ki spark layered onto steel nail clink as Ki accumulates!
@@ -525,32 +673,134 @@
       playModal([310, 740, 1480], [0.16, 0.11, 0.07], [0.18, 0.11, 0.06], 0);
     },
 
-    // Act 4: Full-Power Top-Down Playfield Kamehameha Finisher Roar!
-    kameFinisherBeam() {
+    // Act 4a: Iconic DBZ Kamehameha Crystalline Vibrato Charge ("KA-ME-HA-ME...!")
+    kameChargeFinisher() {
       const ac = ensure();
       if (!ac) return;
       const now = ac.currentTime;
-      [130, 260, 520].forEach((f, idx) => {
+      const dur = 0.48;
+      [680, 694, 1370].forEach((f, idx) => {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = idx === 2 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(f * 0.85, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.45, now + dur);
+        g.gain.setValueAtTime(0.002, now);
+        g.gain.linearRampToValueAtTime(0.095 / (idx + 1), now + dur * 0.85);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.04);
+
+        // Signature rapid 28Hz DBZ Ki shimmer tremolo
+        const lfo = ac.createOscillator();
+        const lfoG = ac.createGain();
+        lfo.frequency.value = 28;
+        lfoG.gain.value = 0.035 / (idx + 1);
+        lfo.connect(lfoG);
+        lfoG.connect(g.gain);
+        lfo.start(now);
+        lfo.stop(now + dur + 0.05);
+
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.05);
+      });
+    },
+
+    // Act 4b: Full-Power 2.05-Second Sustained DBZ Kamehameha Roaring Plasma Cannon!!
+    kameFinisherBeam(durationSec) {
+      const ac = ensure();
+      if (!ac || !whiteNoiseBuf) return;
+      const now = ac.currentTime;
+      const dur = durationSec || 2.05;
+
+      // 1. Massive concussive blast ignition ("HAAAAAA!!!")
+      const boom = ac.createOscillator();
+      const boomG = ac.createGain();
+      boom.type = 'sine';
+      boom.frequency.setValueAtTime(175, now);
+      boom.frequency.exponentialRampToValueAtTime(34, now + 0.36);
+      boomG.gain.setValueAtTime(0.42, now);
+      boomG.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+      boom.connect(boomG);
+      boomG.connect(ac.destination);
+      boom.start(now);
+      boom.stop(now + 0.46);
+
+      // 2. Sustained 2-second thunderous plasma cannon roar (mid + high turbulent noise with 20Hz flutter!)
+      [
+        { freq: 920, q: 0.75, peak: 0.30 },
+        { freq: 2450, q: 1.15, peak: 0.18 },
+      ].forEach((band) => {
+        const src = ac.createBufferSource();
+        src.buffer = whiteNoiseBuf;
+        src.loop = true;
+        const bp = ac.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(band.freq * 1.25, now);
+        bp.frequency.exponentialRampToValueAtTime(band.freq, now + 0.25);
+        bp.Q.value = band.q;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(band.peak, now + 0.04);
+        g.gain.setValueAtTime(band.peak * 0.90, now + dur - 0.28);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        const lfo = ac.createOscillator();
+        const lfoG = ac.createGain();
+        lfo.frequency.value = 20;
+        lfoG.gain.value = band.peak * 0.18;
+        lfo.connect(lfoG);
+        lfoG.connect(g.gain);
+        lfo.start(now);
+        lfo.stop(now + dur + 0.04);
+
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(ac.destination);
+        src.start(now, Math.random() * 0.5);
+        src.stop(now + dur + 0.04);
+      });
+
+      // 3. Sustained high-voltage DBZ energy beam core (steady fierce harmonics with 26Hz vibrato!)
+      [110, 165, 221.5, 444].forEach((f, idx) => {
         const osc = ac.createOscillator();
         const g = ac.createGain();
         const filt = ac.createBiquadFilter();
         osc.type = idx < 2 ? 'sawtooth' : 'triangle';
-        osc.frequency.setValueAtTime(f * 1.4, now);
-        osc.frequency.exponentialRampToValueAtTime(f * 0.65, now + 0.85);
+        osc.frequency.setValueAtTime(f, now);
         filt.type = 'bandpass';
-        filt.frequency.setValueAtTime(2800, now);
-        filt.frequency.exponentialRampToValueAtTime(650, now + 0.85);
-        filt.Q.value = 1.6;
-        g.gain.setValueAtTime(0.16 / (idx + 1), now);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.90);
+        filt.frequency.value = 780 + idx * 460;
+        filt.Q.value = 2.2;
+        const amp = 0.115 / (idx + 1);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(amp, now + 0.05);
+        g.gain.setValueAtTime(amp * 0.92, now + dur - 0.28);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
         osc.connect(filt);
         filt.connect(g);
         g.connect(ac.destination);
         osc.start(now);
-        osc.stop(now + 0.92);
+        osc.stop(now + dur + 0.04);
       });
-      playNoiseBurst(0.75, 'bandpass', 2100, 1.1, 0.24, 0);
-      playNoiseBurst(0.28, 'highpass', 3600, 1.2, 0.18, 0.02);
+
+      // 4. Crackling electric energy snaps throughout the 2-second beam blast!
+      for (let i = 0; i < 8; i++) {
+        const tS = now + 0.08 + i * ((dur - 0.35) / 8);
+        const s = ac.createBufferSource();
+        s.buffer = whiteNoiseBuf;
+        const hp = ac.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 3800 + Math.random() * 2000;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.14, tS);
+        g.gain.exponentialRampToValueAtTime(0.0001, tS + 0.04);
+        s.connect(hp);
+        hp.connect(g);
+        g.connect(ac.destination);
+        s.start(tS, Math.random() * 0.7, 0.05);
+      }
     },
+
+    unlock: unlockAudio,
   };
 });

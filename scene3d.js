@@ -2432,21 +2432,23 @@
     }
 
     // ---- 11c. 4-ACT CINEMATIC WIN FINISHER: Slow-Mo -> Spirit Bomb Levitation (Glass Break!) -> Crater Slam -> Top-Down Kamehameha! ----
-    // A) Spirit Bomb (Genki Dama) hovering energy sphere around the levitating steel ball
+    // A) Spirit Bomb (Genki Dama) translucent plasma sphere centered DIRECTLY ON the levitating steel ball!
     const spiritBombGroup = new THREE.Group();
     spiritBombGroup.visible = false;
     const sbCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+      color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.96,
+      opacity: 0.44,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
-    const sbCoreMesh = new THREE.Mesh(new THREE.SphereGeometry(0.28, 22, 16), sbCoreMat);
+    const sbCoreMesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 22, 16), sbCoreMat);
     spiritBombGroup.add(sbCoreMesh);
 
     const sbShellMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.34,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -2457,7 +2459,7 @@
       map: auraSpriteTex,
       color: 0x7dd3fc,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.78,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -2652,11 +2654,11 @@
     }
     boardGroup.add(finisherBeamGroup);
 
-    // Finisher Timeline Controller
+    // Finisher Timeline Controller (Paced 7.40s 4-Act Cinema: Slow-Mo -> Centered Spirit Bomb -> Crater + Overhead Return -> 2.05s Kamehameha!)
     const finisher = {
       active: false,
       t: 0,
-      dur: 4.35,
+      dur: 7.40,
       slotIdx: 5,
       startX: 0,
       startZ: 0,
@@ -2698,7 +2700,7 @@
       finisher.ballZ = finisher.startZ;
       finisher.startYaw = camState.yaw;
       finisher.savedCam = { ...camGoal };
-      finisher.flags = { glassBroken: false, chargeAudio: false, slammed: false, beamFired: false };
+      finisher.flags = { glassBroken: false, chargeAudio: false, slammed: false, kameChargeAudio: false, beamFired: false };
       finisher.onFinish = typeof onFinish === 'function' ? onFinish : null;
 
       // Clear any previous crater & reset VFX
@@ -4567,9 +4569,9 @@
         const ft = finisher.t;
         const baseBallY = B.BALL_R * SCALE * 1.08;
 
-        if (ft < 0.80) {
-          // ACT 1: Slow-Motion Bullet-Time + Rotating Zoom-In on the winning lane!
-          const u = ft / 0.80;
+        if (ft < 1.05) {
+          // ACT 1 (0.00 -> 1.05s): Slow-Motion Bullet-Time + Rotating Zoom-In on the winning lane!
+          const u = ft / 1.05;
           const ease = 1 - Math.pow(1 - u, 3);
           finisher.ballX = finisher.startX + (finisher.craterX - finisher.startX) * ease;
           finisher.ballY = baseBallY;
@@ -4579,37 +4581,36 @@
           finTmpWorld.set(finisher.ballX, finisher.ballY, finisher.ballZ);
           boardGroup.localToWorld(finTmpWorld);
 
-          const yaw = finisher.startYaw + 0.70 * ease;
+          const yaw = finisher.startYaw + 0.72 * ease;
           const pitch = 0.62 - 0.14 * ease;
-          const dist = 10.5 - 5.9 * ease;
+          const dist = 10.6 - 5.9 * ease;
           finCinePos.set(
             finTmpWorld.x + Math.sin(yaw) * Math.cos(pitch) * dist,
             finTmpWorld.y + Math.sin(pitch) * dist,
             finTmpWorld.z + Math.cos(yaw) * Math.cos(pitch) * dist
           );
           finCineLook.copy(finTmpWorld);
-          camera.position.lerp(finCinePos, 0.20);
+          camera.position.lerp(finCinePos, 0.16);
           camera.lookAt(finCineLook);
 
-          // Subtle azure Ki buildup on ball
           activeMarbleMesh.material.emissive.setHex(0x38bdf8);
           activeMarbleMesh.material.emissiveIntensity = 0.35 + u * 0.65;
           dynamicPlayLight.color.setHex(0x38bdf8);
           dynamicPlayLight.intensity = 1.2 + u * 1.8;
           dynamicPlayLight.position.set(finisher.ballX, 0.7, finisher.ballZ);
-        } else if (ft < 2.35) {
-          // ACT 2: Steel Ball Smashes Through Glass & Levitates -> Top-Down Flips to LOW-ANGLE UPWARD SHOT -> Spirit Bomb Gathering!
-          const u = (ft - 0.80) / 1.55;
-          const easeRise = 1 - Math.pow(1 - u, 2.6);
+        } else if (ft < 3.05) {
+          // ACT 2 (1.05 -> 3.05s): Steel Ball Breaks Through Glass & Levitates -> Low-Angle UPWARD Shot -> Spirit Bomb Centered ON Ball!
+          const u = (ft - 1.05) / 2.00;
+          const easeRise = 1 - Math.pow(1 - u, 2.5);
           finisher.ballX = finisher.craterX;
-          finisher.ballY = baseBallY + easeRise * 1.82;
+          finisher.ballY = baseBallY + easeRise * 1.88;
           finisher.ballZ = finisher.craterZ;
 
           if (!finisher.flags.chargeAudio) {
             finisher.flags.chargeAudio = true;
             if (root.PinballAudio) root.PinballAudio.spiritBombCharge();
           }
-          // Right as steel ball punches through glass sheet (y ~ 0.31) -> SMASH GLASS!
+          // Right as steel ball punches through glass sheet (y ~ 0.30) -> SMASH GLASS!
           if (!finisher.flags.glassBroken && finisher.ballY >= 0.30) {
             finisher.flags.glassBroken = true;
             if (glassGroup.visible) {
@@ -4623,15 +4624,15 @@
             shakeState.strength = 0.75;
           }
 
-          // Grow towering glowing Spirit Bomb around & above the levitating steel ball!
+          // Spirit Bomb wraps DIRECTLY AROUND THE STEEL BALL'S CENTER (steel ball glows right inside the heart!)
           spiritBombGroup.visible = true;
-          const sbScale = 0.14 + Math.pow(u, 0.82) * 1.22;
+          const sbScale = 0.22 + Math.pow(u, 0.80) * 1.18;
           const sbPulse = 1 + Math.sin(now * 0.042) * 0.07;
-          spiritBombGroup.position.set(finisher.ballX, finisher.ballY + 0.36 * sbScale, finisher.ballZ);
+          spiritBombGroup.position.set(finisher.ballX, finisher.ballY, finisher.ballZ);
           spiritBombGroup.scale.setScalar(sbScale * sbPulse);
           sbShellMesh.rotation.y += dt * 4.5;
           sbShellMesh.rotation.x += dt * 2.2;
-          sbCoreMat.color.setHex(u > 0.85 ? 0xffffff : 0xe0f2fe);
+          sbCoreMat.color.setHex(u > 0.85 ? 0xffffff : 0xbae6fd);
 
           for (let a = 0; a < sbArcs.length; a++) {
             const arc = sbArcs[a];
@@ -4646,9 +4647,8 @@
             arc.geo.attributes.position.needsUpdate = true;
           }
 
-          // Stream Spirit Energy particles from all across the playfield inward into the Spirit Bomb!
+          // Stream Spirit Energy particles from all across the playfield directly INTO the steel ball's center!
           spiritStreamPoints.visible = true;
-          const sbY = finisher.ballY + 0.36 * sbScale;
           for (let i = 0; i < SPIRIT_STREAM_N; i++) {
             const sd = spiritStreamData[i];
             sd.phase = (sd.phase + dt * sd.speed) % 1;
@@ -4656,65 +4656,67 @@
             const r = sd.rad * remain * remain;
             const ang = sd.angle + sd.phase * 3.4;
             spiritStreamPos[i * 3] = finisher.ballX + Math.cos(ang) * r;
-            spiritStreamPos[i * 3 + 1] = sbY + (sd.yOff - sbY * 0.65) * remain;
+            spiritStreamPos[i * 3 + 1] = finisher.ballY + (sd.yOff - finisher.ballY * 0.65) * remain;
             spiritStreamPos[i * 3 + 2] = finisher.ballZ + Math.sin(ang) * r;
           }
           spiritStreamGeo.attributes.position.needsUpdate = true;
 
-          // Dramatic Camera Flip: Swoop DOWN low right near the front deck -> steeply LOOKING UP at levitating steel ball & Spirit Bomb!
+          // Dramatic Camera Flip: Swoop DOWN low right near the front deck -> steeply LOOKING UP at the steel ball & Spirit Bomb!
           boardGroup.updateMatrixWorld();
           finTmpWorld.set(finisher.ballX, finisher.ballY, finisher.ballZ);
           boardGroup.localToWorld(finTmpWorld);
 
-          const flipEase = Math.min(1, Math.pow(u * 1.35, 1.15));
-          const yaw = finisher.startYaw + 0.70 + 1.55 * (1 - Math.pow(1 - u, 2));
-          // Vertical offset sweeps decisively from +2.10 (looking down) -> -1.55 (steep heroic UPWARD shot from below!)
+          const flipEase = Math.min(1, Math.pow(u * 1.30, 1.15));
+          const yaw = finisher.startYaw + 0.72 + 1.55 * (1 - Math.pow(1 - u, 2));
           const camYOff = 2.10 - 3.65 * flipEase;
-          const camRad = 4.0 - 0.50 * u;
+          const camRad = 4.0 - 0.45 * u;
           finCinePos.set(
             finTmpWorld.x + Math.sin(yaw) * camRad,
             Math.max(0.42, finTmpWorld.y + camYOff),
             finTmpWorld.z + Math.cos(yaw) * camRad
           );
-          finCineLook.set(finTmpWorld.x, finTmpWorld.y + 0.42 * sbScale, finTmpWorld.z);
-          camera.position.lerp(finCinePos, 0.24);
+          finCineLook.copy(finTmpWorld);
+          camera.position.lerp(finCinePos, 0.20);
           camera.lookAt(finCineLook);
 
           dynamicPlayLight.color.setHex(0x38bdf8);
           dynamicPlayLight.intensity = 2.6 + u * 2.2;
-          dynamicPlayLight.position.set(finisher.ballX, finisher.ballY + 0.4, finisher.ballZ);
-        } else if (ft < 3.00) {
-          // ACT 3: Flash Apex Freeze -> Supersonic Ground Slam -> CARVE WOODEN PLAYFIELD CRATER!
+          dynamicPlayLight.position.set(finisher.ballX, finisher.ballY, finisher.ballZ);
+        } else if (ft < 4.65) {
+          // ACT 3 (3.05 -> 4.65s): Flash Apex -> Supersonic Crater Slam -> FULL Camera Return Back to High Overhead View BEFORE Kamehameha!
           spiritStreamPoints.visible = false;
-          if (ft < 2.47) {
-            // Brief dramatic flash-white apex pause
-            finisher.ballY = baseBallY + 1.82;
+          if (ft < 3.25) {
+            // 0.20s dramatic flash-white apex pause
+            finisher.ballY = baseBallY + 1.88;
             spiritBombGroup.visible = true;
-            spiritBombGroup.scale.setScalar(1.42);
+            spiritBombGroup.position.set(finisher.ballX, finisher.ballY, finisher.ballZ);
+            spiritBombGroup.scale.setScalar(1.48);
+            sbCoreMat.opacity = 0.72;
             sbShellMat.color.setHex(0xffffff);
-          } else if (ft < 2.66) {
-            // Supersonic vertical slam straight down onto the wooden board!
-            const dU = (ft - 2.47) / 0.19;
+          } else if (ft < 3.50) {
+            // 0.25s supersonic vertical slam straight down onto the wooden board!
+            const dU = (ft - 3.25) / 0.25;
             const dropEase = dU * dU * dU;
-            finisher.ballY = baseBallY + 1.82 * (1 - dropEase) - 0.03 * dropEase;
+            finisher.ballY = baseBallY + 1.88 * (1 - dropEase) - 0.035 * dropEase;
             spiritBombGroup.visible = true;
-            spiritBombGroup.position.set(finisher.ballX, finisher.ballY + 0.25 * (1 - dropEase), finisher.ballZ);
-            spiritBombGroup.scale.setScalar(1.35 * (1 - dropEase * 0.45));
+            spiritBombGroup.position.set(finisher.ballX, finisher.ballY, finisher.ballZ);
+            spiritBombGroup.scale.setScalar(1.38 * (1 - dropEase * 0.45));
+            sbCoreMat.opacity = 0.44;
             sbShellMat.color.setHex(0x38bdf8);
           } else {
-            // Impacted! Carve persistent 3D wooden crater & shake the entire cabinet!
-            finisher.ballY = baseBallY - 0.035; // Sits visibly embedded inside the smashed wooden dent!
+            // Impacted at t = 3.50s! Carve persistent 3D wooden crater, then take a FULL 1.15s to return cleanly to HIGH OVERHEAD VIEW!
+            finisher.ballY = baseBallY - 0.035;
             spiritBombGroup.visible = false;
+            sbCoreMat.opacity = 0.44;
             if (!finisher.flags.slammed) {
               finisher.flags.slammed = true;
               craterGroup.visible = true;
               craterGroup.position.set(finisher.craterX, 0, finisher.craterZ);
               finisher.craterWaveT = 1.0;
               spawnWoodSplinters(finisher.craterX, finisher.craterZ);
-              shakeState.time = 0.52;
+              shakeState.time = 0.58;
               shakeState.strength = 1.65;
               if (root.PinballAudio) root.PinballAudio.craterSlam();
-              // Jolt all steel balls in capsule & on floor from the massive slam!
               for (const tb of trayBalls) {
                 tb.vy += 1.0 + Math.random() * 1.1;
                 tb.vx += (Math.random() - 0.5) * 1.4;
@@ -4722,34 +4724,42 @@
             }
           }
 
-          // Camera swiftly whips back UP into a dramatic high diagonal view seeing BOTH crater & target winning slot!
+          // Smoothly & COMPLETELY return camera to high overhead playfield view (100% settled BEFORE Act 4 Kamehameha starts!)
           boardGroup.updateMatrixWorld();
-          finTmpWorld.set(finisher.craterX, 0.08, (finisher.craterZ + finisher.targetZ) * 0.5);
+          finTmpWorld.set(finisher.craterX * 0.45, 0.10, (finisher.craterZ + finisher.targetZ) * 0.5 - 0.45);
           boardGroup.localToWorld(finTmpWorld);
-          const chaseYaw = finisher.craterX > 0 ? -0.35 : 0.35;
+          const overheadDist = isMobile ? 9.6 : 8.4;
+          const overheadYaw = -0.10;
+          const overheadPitch = 1.06; // Steep overhead top-down angle clearly showing upper playfield, crater & winning lane!
           finCinePos.set(
-            finTmpWorld.x + Math.sin(chaseYaw) * 3.8,
-            finTmpWorld.y + 4.1,
-            finTmpWorld.z + 3.8
+            finTmpWorld.x + Math.sin(overheadYaw) * Math.cos(overheadPitch) * overheadDist,
+            finTmpWorld.y + Math.sin(overheadPitch) * overheadDist,
+            finTmpWorld.z + Math.cos(overheadYaw) * Math.cos(overheadPitch) * overheadDist
           );
           finCineLook.copy(finTmpWorld);
-          camera.position.lerp(finCinePos, 0.16);
+          const camBlend = ft >= 3.50 ? 0.14 : 0.08;
+          camera.position.lerp(finCinePos, camBlend);
           camera.lookAt(finCineLook);
         } else if (ft < finisher.dur) {
-          // ACT 4: Top-Down Playfield KAMEHAMEHA BLAST drives steel ball straight out of crater INTO the winning slot!
-          const u4 = (ft - 3.00) / (finisher.dur - 3.00);
+          // ACT 4 (4.65 -> 7.40s): Camera is NOW 100% OVERHEAD -> 0.45s Kamehameha Charge -> FULL 2.05s ROARING KAMEHAMEHA BLAST!!
           finisherBeamGroup.visible = true;
-          const beamOriginZ = finisher.craterZ - 2.55;
-          const beamEndZ = finisher.targetZ + 0.18;
-          const actualLen = Math.max(1.2, beamEndZ - beamOriginZ);
+          const beamOriginZ = finisher.craterZ - 2.95;
+          const beamEndZ = finisher.targetZ + 0.22;
+          const actualLen = Math.max(1.4, beamEndZ - beamOriginZ);
           const midZ = (beamOriginZ + beamEndZ) * 0.5;
 
           finChargeOrb.position.set(finisher.craterX, 0.22, beamOriginZ);
 
-          if (ft < 3.22) {
-            // Brief upper-playfield Kamehameha charge flare!
-            const cu = (ft - 3.00) / 0.22;
-            const cs = 0.45 + cu * 1.25;
+          if (ft < 5.10) {
+            // 4a (4.65 -> 5.10s): Iconic DBZ Kamehameha charge flare at top of playfield!
+            if (!finisher.flags.kameChargeAudio) {
+              finisher.flags.kameChargeAudio = true;
+              if (root.PinballAudio && root.PinballAudio.kameChargeFinisher) {
+                root.PinballAudio.kameChargeFinisher();
+              }
+            }
+            const cu = (ft - 4.65) / 0.45;
+            const cs = 0.45 + cu * 1.45 + Math.sin(now * 0.08) * 0.12;
             finChargeOrb.scale.set(cs, cs, 1);
             finOuterBeam.visible = false;
             finInnerBeam.visible = false;
@@ -4757,70 +4767,93 @@
             finisher.ballX = finisher.craterX;
             finisher.ballY = baseBallY - 0.035;
             finisher.ballZ = finisher.craterZ;
-          } else {
-            // FIRE TOP-DOWN KAMEHAMEHA STRAIGHT DOWN THE PLAYFIELD INTO THE WINNING SLOT!!
+            dynamicPlayLight.color.setHex(0x38bdf8);
+            dynamicPlayLight.intensity = 1.6 + cu * 2.2;
+            dynamicPlayLight.position.set(finisher.craterX, 0.75, beamOriginZ);
+          } else if (ft < 7.15) {
+            // 4b (5.10 -> 7.15s = FULL 2.05 SECONDS!): Massive Sustained Top-Down Kamehameha Roaring Down the Playfield!!
             if (!finisher.flags.beamFired) {
               finisher.flags.beamFired = true;
-              if (root.PinballAudio) root.PinballAudio.kameFinisherBeam();
-              shakeState.time = 0.45;
-              shakeState.strength = 1.25;
+              if (root.PinballAudio) root.PinballAudio.kameFinisherBeam(2.05);
             }
-            const bu = (ft - 3.22) / (finisher.dur - 3.22); // 0..1
-            const beamFade = bu > 0.72 ? (1 - bu) / 0.28 : 1.0;
-            const pulseB = 0.88 + Math.sin(now * 0.065) * 0.16;
+            const bu = (ft - 5.10) / 2.05; // 0..1 across full 2.05 seconds!
+            const beamFade = bu < 0.06 ? bu / 0.06 : bu > 0.86 ? (1 - bu) / 0.14 : 1.0;
+            const pulseB = 0.90 + Math.sin(now * 0.07) * 0.15;
 
-            finChargeOrb.scale.set(1.5 * beamFade * pulseB, 1.5 * beamFade * pulseB, 1);
+            // Continuous powerful cabinet tremor throughout the 2-second Kamehameha!
+            if (shakeState.time <= 0.05) {
+              shakeState.time = 0.16;
+              shakeState.strength = 0.95 * beamFade;
+            }
+
+            finChargeOrb.scale.set(1.75 * beamFade * pulseB, 1.75 * beamFade * pulseB, 1);
             finOuterBeam.visible = true;
             finInnerBeam.visible = true;
-            finOuterBeam.position.set(finisher.craterX, 0.18, midZ);
-            finInnerBeam.position.set(finisher.craterX, 0.18, midZ);
-            finOuterBeam.scale.set(1.15 * pulseB * beamFade, actualLen / finBeamLen, 1.15 * pulseB * beamFade);
-            finInnerBeam.scale.set(1.0 * pulseB * beamFade, actualLen / finBeamLen, 1.0 * pulseB * beamFade);
-            finOuterBeamMat.opacity = 0.84 * beamFade;
+            finOuterBeam.position.set(finisher.craterX, 0.20, midZ);
+            finInnerBeam.position.set(finisher.craterX, 0.20, midZ);
+            finOuterBeam.scale.set(1.30 * pulseB * beamFade, actualLen / finBeamLen, 1.30 * pulseB * beamFade);
+            finInnerBeam.scale.set(1.08 * pulseB * beamFade, actualLen / finBeamLen, 1.08 * pulseB * beamFade);
+            finOuterBeamMat.opacity = 0.86 * beamFade;
             finInnerBeamMat.opacity = 0.98 * beamFade;
 
             for (const r of finBeamRings) {
               r.mesh.visible = true;
-              const rp = ((bu * 2.8) + r.offset) % 1;
-              r.mesh.position.set(finisher.craterX, 0.18, beamOriginZ + rp * actualLen);
-              const rs = 0.8 + rp * 1.4;
+              const rp = ((bu * 5.5) + r.offset) % 1;
+              r.mesh.position.set(finisher.craterX, 0.20, beamOriginZ + rp * actualLen);
+              const rs = 0.85 + rp * 1.55;
               r.mesh.scale.set(rs, rs, 1);
-              r.mat.opacity = (1 - rp) * beamFade * 0.92;
+              r.mat.opacity = (1 - rp) * beamFade * 0.94;
             }
 
-            // Blast steel ball out of wooden crater straight down into target winning slot!
-            const ballProg = Math.min(1, Math.pow(bu / 0.65, 1.35));
-            finisher.ballX = finisher.craterX;
-            finisher.ballY = baseBallY + Math.sin(ballProg * Math.PI) * 0.06;
-            finisher.ballZ = finisher.craterZ + (finisher.targetZ - finisher.craterZ) * ballProg;
+            // First 0.80s (bu 0..0.39): Beam hammers steel ball vibrating fiercely inside the wooden crater!
+            // Next 1.15s (bu 0.39..0.95): Overwhelming Kamehameha blasts steel ball straight out of crater DOWN into winning slot!
+            if (bu < 0.39) {
+              finisher.ballX = finisher.craterX + (Math.random() - 0.5) * 0.04;
+              finisher.ballY = baseBallY - 0.025 + Math.random() * 0.025;
+              finisher.ballZ = finisher.craterZ + (Math.random() - 0.5) * 0.03;
+            } else {
+              const pushU = Math.min(1, (bu - 0.39) / 0.54);
+              const pushEase = pushU * pushU * (3 - 2 * pushU);
+              finisher.ballX = finisher.craterX;
+              finisher.ballY = baseBallY + Math.sin(pushEase * Math.PI) * 0.05;
+              finisher.ballZ = finisher.craterZ + (finisher.targetZ - finisher.craterZ) * pushEase;
+            }
 
-            if (bu < 0.72 && Math.random() < 0.55) {
+            if (Math.random() < 0.65) {
               spawnKiBurst(
                 (finisher.ballX / SCALE) + B.WIDTH / 2,
                 (finisher.ballZ / SCALE) + B.HEIGHT / 2,
-                85,
+                92,
                 2
               );
             }
 
             dynamicPlayLight.color.setHex(0x38bdf8);
-            dynamicPlayLight.intensity = 4.2 * beamFade;
-            dynamicPlayLight.position.set(finisher.craterX, 0.75, finisher.ballZ);
+            dynamicPlayLight.intensity = 4.4 * beamFade;
+            dynamicPlayLight.position.set(finisher.craterX, 0.85, finisher.ballZ);
+          } else {
+            // 4c (7.15 -> 7.40s): Clean beam dissipate & glide smoothly back to player's saved camera!
+            finisherBeamGroup.visible = false;
+            finisher.ballX = finisher.craterX;
+            finisher.ballY = baseBallY;
+            finisher.ballZ = finisher.targetZ;
           }
 
-          // Smoothly track down into the slot, then begin pulling back toward player's saved view
-          boardGroup.updateMatrixWorld();
-          finTmpWorld.set(finisher.craterX, 0.10, finisher.ballZ);
-          boardGroup.localToWorld(finTmpWorld);
-          if (u4 > 0.72 && finisher.savedCam) {
+          // Keep steady heroic overhead framing during the full 2-second Kamehameha, then glide back to saved view!
+          if (ft >= 7.05 && finisher.savedCam) {
             Object.assign(camGoal, finisher.savedCam);
             applyCamera();
           } else {
-            const chaseYaw = finisher.craterX > 0 ? -0.30 : 0.30;
+            boardGroup.updateMatrixWorld();
+            finTmpWorld.set(finisher.craterX * 0.45, 0.10, (finisher.craterZ + finisher.targetZ) * 0.5 - 0.35);
+            boardGroup.localToWorld(finTmpWorld);
+            const overheadDist = isMobile ? 9.6 : 8.4;
+            const overheadYaw = -0.10;
+            const overheadPitch = 1.06;
             finCinePos.set(
-              finTmpWorld.x + Math.sin(chaseYaw) * 4.2,
-              finTmpWorld.y + 4.3,
-              finTmpWorld.z + 4.2
+              finTmpWorld.x + Math.sin(overheadYaw) * Math.cos(overheadPitch) * overheadDist,
+              finTmpWorld.y + Math.sin(overheadPitch) * overheadDist,
+              finTmpWorld.z + Math.cos(overheadYaw) * Math.cos(overheadPitch) * overheadDist
             );
             camera.position.lerp(finCinePos, 0.14);
             camera.lookAt(finTmpWorld);
