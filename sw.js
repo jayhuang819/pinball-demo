@@ -1,15 +1,15 @@
-const CACHE_NAME = 'dbz-pinball-v4';
+const CACHE_NAME = 'dbz-pinball-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './three.min.js',
-  './physics.js',
-  './audio.js',
-  './precomputed-stats.js',
+  './physics.js?v=5',
+  './audio.js?v=5',
+  './precomputed-stats.js?v=5',
   './dbz-assets.js',
   './fist-asset.js',
-  './scene3d.js',
+  './scene3d.js?v=5',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];
@@ -51,7 +51,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell & scripts: Network-First so new updates roll out immediately, with seamless offline cache fallback!
+  // App shell & scripts: Network-First so updates never mix mismatched HTML/JS versions!
   event.respondWith(
     fetch(event.request)
       .then((resp) => {

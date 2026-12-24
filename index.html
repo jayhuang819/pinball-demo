@@ -624,12 +624,12 @@
 </div>
 
 <script src="./three.min.js"></script>
-<script src="./physics.js"></script>
-<script src="./precomputed-stats.js"></script>
+<script src="./physics.js?v=5"></script>
+<script src="./precomputed-stats.js?v=5"></script>
 <script src="./dbz-assets.js"></script>
 <script src="./fist-asset.js"></script>
-<script src="./audio.js"></script>
-<script src="./scene3d.js"></script>
+<script src="./audio.js?v=5"></script>
+<script src="./scene3d.js?v=5"></script>
 <script>
 (function () {
   'use strict';
@@ -657,6 +657,8 @@
     ballKi: 0,
     ballNailCount: 0,
     rouletteTimer: null,
+    pendingLaunchPower: null,
+    finisherTriggered: false,
     autoQueue: 0,
     session: { shots: 0, wins: 0, totalBet: 0, totalWon: 0 },
     probData: {
@@ -746,7 +748,7 @@
 
   // ---- Mount Fullscreen 3D Scene ----
   const view3d = window.PinballScene3D.create(viewport3d, {
-    canPull: () => !state.ball && !state.rouletteTimer,
+    canPull: () => !state.ball && !(view3d.isFinisherActive && view3d.isFinisherActive()),
     onPullChange: (pct, isPulling) => {
       state.power = pct;
       state.previewSliderPull = false;
@@ -969,7 +971,8 @@
     insertTenBtn.disabled = Boolean(state.ball) || state.bet >= MAX_BET;
     if (mobInsertBtn) mobInsertBtn.disabled = insertOneBtn.disabled;
     if (mobAddFiveBtn) mobAddFiveBtn.disabled = insertFiveBtn.disabled;
-    if (mobShootBtn) mobShootBtn.disabled = Boolean(state.ball) || Boolean(state.rouletteTimer);
+    const finActive = Boolean(view3d.isFinisherActive && view3d.isFinisherActive());
+    if (mobShootBtn) mobShootBtn.disabled = Boolean(state.ball) || finActive;
 
     // Lock multiplier chips visually once extra marbles (>1) have been added or ball is in play
     const multLockedForRound = Boolean(state.ball) || state.bet > 1;
@@ -978,7 +981,7 @@
       c.style.opacity = multLockedForRound ? '0.45' : '';
     });
 
-    shootBtn.disabled = Boolean(state.ball) || Boolean(state.rouletteTimer);
+    shootBtn.disabled = Boolean(state.ball) || finActive;
     if (state.ball) {
       stageStatus.innerHTML = `⚪ <strong>鋼珠滾動中...</strong>（本局押 <strong>${state.bet} 珠 × ${state.currentTier ? state.currentTier.mult : 2} 倍</strong>）撞釘集氣中！`;
     } else if (state.bet > 0 && state.currentTier) {
@@ -1099,6 +1102,12 @@
       state.litLanes = chosenLanes;
       state.rouletteTimer = null;
       view3d.setMultiplierLamp(chosenTier.mult, null);
+      if (state.pendingLaunchPower !== null) {
+        const queuedP = state.pendingLaunchPower;
+        state.pendingLaunchPower = null;
+        launchBall(queuedP, false);
+        return;
+      }
       if (state.autoQueue <= 0) {
         showToast(`⚪ 開局押 ${state.bet} 珠（${chosenTier.mult} 倍）→ 可選倍率或再加碼（最多 100 珠）！`, 'miss');
       }
@@ -1118,6 +1127,12 @@
         state.litLanes = chosenLanes;
         view3d.setMultiplierLamp(chosenTier.mult, null);
         SFX.rouletteLock();
+        if (state.pendingLaunchPower !== null) {
+          const queuedP = state.pendingLaunchPower;
+          state.pendingLaunchPower = null;
+          launchBall(queuedP, false);
+          return;
+        }
         showToast(`🎲 開出 ${chosenTier.mult} 倍（亮 ${chosenTier.litCount} 燈）！可先選倍率再加碼（最多 100 珠）！`, 'miss');
         refreshUI();
       }
@@ -1126,14 +1141,18 @@
   }
 
   function launchBall(overridePower, alreadySnapped) {
-    if (state.ball || state.rouletteTimer) return;
+    if (state.ball || (view3d.isFinisherActive && view3d.isFinisherActive())) return;
     const usePower = typeof overridePower === 'number' ? overridePower : state.power;
 
+    // If roulette is mid-spin (user clicked shoot immediately after bet), queue launch cleanly for the exact moment roulette finishes!
+    if (state.rouletteTimer) {
+      state.pendingLaunchPower = usePower;
+      return;
+    }
+
     if (state.bet <= 0) {
+      state.pendingLaunchPower = usePower;
       insertMarbles(1);
-      setTimeout(() => {
-        if (!state.ball && state.bet > 0 && !state.rouletteTimer) launchBall(usePower, false);
-      }, 450);
       return;
     }
 
@@ -1142,7 +1161,8 @@
     state.ballKi = 0;
     state.ballNailCount = 0;
     state.finisherTriggered = false;
-    view3d.clearCrater();
+    state.pendingLaunchPower = null;
+    if (view3d.clearCrater) view3d.clearCrater();
     updateKiUI();
     view3d.clearTrail();
 
@@ -1420,7 +1440,8 @@
     while (accum >= P.PHYSICS.DT) {
       accum -= P.PHYSICS.DT;
 
-      if (state.ball && !view3d.isFinisherActive()) {
+      const finisherRunning = Boolean(view3d.isFinisherActive && view3d.isFinisherActive());
+      if (state.ball && !finisherRunning) {
         const events = P.stepBall(state.ball);
         const speed = Math.hypot(state.ball.vx, state.ball.vy);
         SFX.setRollSpeed(speed);
@@ -1432,6 +1453,7 @@
           state.ball.hasExitedLaunch &&
           !state.finisherTriggered &&
           state.autoQueue <= 0 &&
+          view3d.triggerWinFinisher &&
           state.ball.y >= B.FIN_TOP_Y + 14 &&
           state.ball.y <= B.SENSOR_Y - 12 &&
           state.ball.vy > 0

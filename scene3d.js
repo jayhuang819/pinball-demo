@@ -2044,9 +2044,9 @@
     pullKnob.userData = { interact: 'plunger_knob' };
     plungerRodGroup.add(pullKnob);
 
-    // Larger invisible hit-sphere around the knob so grabbing feels effortless!
+    // Generous invisible hit-sphere around the knob so grabbing with mouse or mobile thumb feels effortless!
     const knobHitbox = new THREE.Mesh(
-      new THREE.SphereGeometry(0.45, 12, 10),
+      new THREE.SphereGeometry(0.62, 12, 10),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     knobHitbox.position.z = 1.12;
