@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dbz-pinball-v2';
+const CACHE_NAME = 'dbz-pinball-v3';
 const CORE_ASSETS = [
   './',
   './index.html',

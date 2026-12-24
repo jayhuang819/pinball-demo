@@ -792,21 +792,21 @@
     const camera = new THREE.PerspectiveCamera(initFov, initAspect, 0.1, 60);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isMobile || (window.devicePixelRatio || 1) <= 2,
+      antialias: true, // Hardware MSAA is fast in mobile tile SRAM and essential for crisp zero-jaggy edges!
       powerPreference: 'high-performance',
     });
     renderer.setSize(w, h);
-    // Mobile smooth mode caps DPR at 1.25 (cuts fragment cost ~60% on 3x phones!); Desktop uses crisp up to 2x!
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, perfMode === 'smooth' ? 1.25 : 2));
+    // Keep crisp retina clarity on phones (1.75x in smooth mode, 2x in high mode) with full hardware MSAA!
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, perfMode === 'smooth' ? 1.75 : 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.95; // Sweet-spot midpoint: rich natural timber & steel depth, zero plastic washout!
     renderer.outputEncoding = THREE.sRGBEncoding;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    const maxAniso = isMobile ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
     const envMap = buildStudioEnvMap(renderer);
     scene.environment = envMap;
 
@@ -1731,13 +1731,11 @@
     radarPulseRing.position.y = 0.025;
     btnGroup.add(radarPulseRing);
 
-    // Live Animated Emerald Dragon Radar Screen Canvas (256x256 on mobile -> 4x faster GPU upload!)
+    // Live Animated 512x512 Emerald Dragon Radar Screen Canvas (crisp on Retina; throttled update rate on mobile!)
     const radarCanvas = document.createElement('canvas');
-    const radarSize = isMobile ? 256 : 512;
-    radarCanvas.width = radarSize;
-    radarCanvas.height = radarSize;
+    radarCanvas.width = 512;
+    radarCanvas.height = 512;
     const radarCtx = radarCanvas.getContext('2d');
-    if (isMobile) radarCtx.scale(0.5, 0.5);
     const radarTex = new THREE.CanvasTexture(radarCanvas);
     radarTex.anisotropy = maxAniso;
     radarTex.encoding = THREE.sRGBEncoding;
@@ -3275,7 +3273,7 @@
 
     function setPerfMode(mode) {
       perfMode = mode === 'smooth' ? 'smooth' : 'high';
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, perfMode === 'smooth' ? 1.25 : 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, perfMode === 'smooth' ? 1.75 : 2));
       handleResize();
       return perfMode;
     }
