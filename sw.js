@@ -1,15 +1,15 @@
-const CACHE_NAME = 'dbz-pinball-v5';
+const CACHE_NAME = 'dbz-pinball-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './three.min.js',
-  './physics.js?v=5',
-  './audio.js?v=5',
-  './precomputed-stats.js?v=5',
+  './physics.js?v=6',
+  './audio.js?v=6',
+  './precomputed-stats.js?v=6',
   './dbz-assets.js',
   './fist-asset.js',
-  './scene3d.js?v=5',
+  './scene3d.js?v=6',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

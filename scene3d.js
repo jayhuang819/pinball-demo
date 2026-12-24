@@ -1024,11 +1024,32 @@
       metalness: 0.08,
       envMapIntensity: 0.85,
     });
-    const orangeFinMat = new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      roughness: 0.22,
-      metalness: 0.24,
-      envMapIntensity: 0.95,
+    const brassTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xd4a038,
+      metalness: 0.86,
+      roughness: 0.26,
+      roughnessMap: brushedMetalTex,
+      bumpMap: brushedMetalTex,
+      bumpScale: 0.004,
+      envMapIntensity: 1.45,
+    });
+    const finWoodMat = new THREE.MeshStandardMaterial({
+      color: 0xdec099,
+      map: extWoodAlbedo,
+      roughnessMap: extWoodRough,
+      bumpMap: extWoodRough,
+      bumpScale: 0.0042,
+      roughness: 0.74,
+      metalness: 0.04,
+      envMapIntensity: 0.58,
+    });
+    const rubberTipMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.62,
+      metalness: 0.12,
+      bumpMap: brushedMetalTex,
+      bumpScale: 0.012,
+      envMapIntensity: 0.65,
     });
 
     // ---- Cabinet Root Group ----
@@ -1167,17 +1188,24 @@
       pegBaseScaleY.push(1);
     }
 
-    // 4. 8 Side Wall Deflector Bumpers
-    const kickerGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.24, 16);
+    // 4. 8 Side Wall Deflector Bumpers (Machined hardwood body + brushed brass top cap!)
+    const kickerGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.22, 16);
+    const kickerCapGeo = new THREE.CylinderGeometry(0.082, 0.082, 0.028, 16);
     for (const k of P.WALL_KICKERS) {
-      const km = new THREE.Mesh(kickerGeo, orangeFinMat);
-      km.scale.set(k.r / 8, 1, k.r / 8);
-      km.position.set(pxToX(k.x), 0.12, pxToZ(k.y));
-      km.castShadow = true;
-      boardGroup.add(km);
+      const kg = new THREE.Group();
+      kg.position.set(pxToX(k.x), 0, pxToZ(k.y));
+      kg.scale.set(k.r / 8, 1, k.r / 8);
+      const body = new THREE.Mesh(kickerGeo, innerWoodMat);
+      body.position.y = 0.11;
+      body.castShadow = !isMobile;
+      kg.add(body);
+      const cap = new THREE.Mesh(kickerCapGeo, brassTrimMat);
+      cap.position.y = 0.23;
+      kg.add(cap);
+      boardGroup.add(kg);
     }
 
-    // 5. 12 Extruded 3D Bright-Orange Divider Fins (Exact look from photo!)
+    // 5. 12 Extruded 3D Varnished Hardwood Divider Fins with Brushed Brass Top Inlay Rail!
     const finLen = (B.FLOOR_Y - B.FIN_TOP_Y) * SCALE;
     const finShape = new THREE.Shape();
     finShape.moveTo(0, 0);
@@ -1197,14 +1225,20 @@
     finGeo.translate(0, 0, -0.028);
     finGeo.rotateY(-Math.PI / 2);
 
-    // 10 internal fins + 2 outer visual fins matching the 12 orange blades in the photo
+    const finTopStripGeo = new THREE.BoxGeometry(0.044, 0.012, finLen - 0.16);
+
+    // 10 internal fins + 2 outer visual fins matching the 12 lane dividers
     const allFinXs = [B.LEFT_WALL + 2, ...P.DIVIDERS.map((d) => d.x), B.LAUNCH_WALL_X - 4];
     for (const fx of allFinXs) {
-      const fin = new THREE.Mesh(finGeo, orangeFinMat);
+      const fin = new THREE.Mesh(finGeo, finWoodMat);
       fin.position.set(pxToX(fx), 0, pxToZ(B.FIN_TOP_Y));
       fin.castShadow = true;
       fin.receiveShadow = true;
       boardGroup.add(fin);
+
+      const strip = new THREE.Mesh(finTopStripGeo, brassTrimMat);
+      strip.position.set(pxToX(fx), 0.268, pxToZ(B.FIN_TOP_Y) + finLen * 0.5 + 0.06);
+      boardGroup.add(strip);
     }
 
     // 6. 11 Flush Under-Board Winning Lane LEDs (100% flat recessed light windows so steel balls roll smoothly over them!)
@@ -1673,14 +1707,14 @@
       multLampMeshes[m] = face;
     });
 
-    // 9d. Right: 3D Yellow Plastic Marble Insertion Funnel (Top open chute = 投鋼珠口, Bottom U-cup = 異物/滿注退珠小托盤)
+    // 9d. Right: 3D Hardwood Marble Insertion Funnel (bolted 100% FLUSH against backboard -> ZERO side floating gap!)
     const hopperGroup = new THREE.Group();
-    hopperGroup.position.set(1.66, 0.20, 0.12);
-    const hopperBack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.24, 0.06), yellowWoodMat);
+    hopperGroup.position.set(1.66, 0.20, 0.045);
+    const hopperBack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.24, 0.09), yellowWoodMat);
     hopperBack.userData = { interact: 'marble_slot' };
     hopperGroup.add(hopperBack);
 
-    // Open-top hollow yellow funnel chute (left wall, right wall, front lip, dark recessed inner funnel)
+    // Open-top hollow wooden funnel chute seated cleanly into hopperBack (z = 0.02..0.38)
     const funnelL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.36), yellowWoodMat);
     funnelL.position.set(-0.24, 0.36, 0.20);
     funnelL.userData = { interact: 'marble_slot' };
@@ -1697,37 +1731,37 @@
     funnelFront.userData = { interact: 'marble_slot' };
     hopperGroup.add(funnelFront);
 
-    const funnelBottom = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.32), innerWoodMat);
+    const funnelBottom = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.34), innerWoodMat);
     funnelBottom.position.set(0, 0.16, 0.20);
     funnelBottom.rotation.x = -0.35;
     funnelBottom.userData = { interact: 'marble_slot' };
     hopperGroup.add(funnelBottom);
 
     const topDropHole = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.24, 0.04),
+      new THREE.BoxGeometry(0.36, 0.24, 0.03),
       new THREE.MeshBasicMaterial({ color: 0x090d16 })
     );
-    topDropHole.position.set(0, 0.34, 0.04);
+    topDropHole.position.set(0, 0.34, 0.052);
     topDropHole.userData = { interact: 'marble_slot' };
     hopperGroup.add(topDropHole);
 
-    // Lower U-shaped return cup (catches rejected/overflow balls)
+    // Lower U-shaped return cup seated directly INTO hopperBack (z = 0.03 -> ZERO floating air gap from side view!)
     const lowerLip = new THREE.Mesh(
       new THREE.CylinderGeometry(0.22, 0.18, 0.18, 18, 1, false, 0, Math.PI),
       yellowWoodMat
     );
     lowerLip.rotation.z = Math.PI;
     lowerLip.rotation.y = Math.PI / 2;
-    lowerLip.position.set(0, -0.36, 0.16);
+    lowerLip.position.set(0, -0.36, 0.03);
     lowerLip.userData = { interact: 'marble_slot' };
     hopperGroup.add(lowerLip);
 
     const hopperHole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.09, 0.05, 16),
+      new THREE.CylinderGeometry(0.09, 0.09, 0.04, 16),
       new THREE.MeshBasicMaterial({ color: 0x090d16 })
     );
     hopperHole.rotation.x = Math.PI / 2;
-    hopperHole.position.set(0, -0.22, 0.04);
+    hopperHole.position.set(0, -0.22, 0.052);
     hopperHole.userData = { interact: 'marble_slot' };
     hopperGroup.add(hopperHole);
     backboardGroup.add(hopperGroup);
@@ -2053,21 +2087,37 @@
     knobHitbox.userData = { interact: 'plunger_knob' };
     plungerRodGroup.add(knobHitbox);
 
-    // Inner Pusher Tip visible inside the glass launch lane right behind the steel ball
-    // Shortened shaft stays strictly inside the launch channel so it NEVER pokes through the front cabinet face!
+    // Inner Machined Steel-Ball Striker Assembly (dark textured rubber bumper + chrome cup + brass collar + steel rod!)
     const innerPusherGroup = new THREE.Group();
     innerPusherGroup.position.set(pxToX(B.LAUNCH_LANE_CX), 0.085, pxToZ(B.PLUNGER_REST_Y + B.BALL_R + 3));
-    const innerTip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.082, 0.082, 0.09, 18),
-      new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.55 })
+
+    const innerRubberPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.078, 0.082, 0.032, 20),
+      rubberTipMat
     );
-    innerTip.rotation.x = Math.PI / 2;
-    innerTip.position.z = 0.045;
-    innerPusherGroup.add(innerTip);
+    innerRubberPad.rotation.x = Math.PI / 2;
+    innerRubberPad.position.z = 0.014;
+    innerPusherGroup.add(innerRubberPad);
+
+    const innerChromeCup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.086, 0.080, 0.056, 20),
+      chromeMat
+    );
+    innerChromeCup.rotation.x = Math.PI / 2;
+    innerChromeCup.position.z = 0.056;
+    innerPusherGroup.add(innerChromeCup);
+
+    const innerBrassCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.062, 0.054, 0.026, 18),
+      brassTrimMat
+    );
+    innerBrassCollar.rotation.x = Math.PI / 2;
+    innerBrassCollar.position.z = 0.096;
+    innerPusherGroup.add(innerBrassCollar);
 
     const innerRod = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.36, 12), chromeMat);
     innerRod.rotation.x = Math.PI / 2;
-    innerRod.position.z = 0.24;
+    innerRod.position.z = 0.25;
     innerPusherGroup.add(innerRod);
     boardGroup.add(innerPusherGroup);
 
